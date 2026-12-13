@@ -3,7 +3,7 @@
 import { ReactNode, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WagmiProvider } from 'wagmi';
-import { RainbowKitProvider, darkTheme } from '@rainbow-me/rainbowkit';
+import { RainbowKitProvider, lightTheme } from '@rainbow-me/rainbowkit';
 import { wagmiConfig, appChain } from '@/lib/wagmi';
 
 import '@rainbow-me/rainbowkit/styles.css';
@@ -29,9 +29,9 @@ export function Web3Provider({ children }: Web3ProviderProps) {
         <WagmiProvider config={wagmiConfig}>
             <QueryClientProvider client={queryClient}>
                 <RainbowKitProvider
-                    theme={darkTheme({
-                        accentColor: '#22D3EE', // Cyan accent matching the glassmorphism theme
-                        accentColorForeground: 'white',
+                    theme={lightTheme({
+                        accentColor: '#C8F250', // Ledger lime, with ink text as on the app's primary buttons
+                        accentColorForeground: '#101814',
                         borderRadius: 'medium',
                         fontStack: 'system',
                         overlayBlur: 'small',

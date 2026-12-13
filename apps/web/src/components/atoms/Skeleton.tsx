@@ -6,5 +6,5 @@ interface SkeletonProps {
 }
 
 export const Skeleton: React.FC<SkeletonProps> = ({ className }) => (
-  <div className={cn('animate-pulse bg-white/10 rounded', className)} />
+  <div className={cn('motion-safe:animate-pulse bg-line rounded', className)} />
 );

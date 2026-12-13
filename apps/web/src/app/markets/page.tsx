@@ -77,7 +77,7 @@ export default function MarketsPage() {
             }
             overlays={<ActionCardHost modal={modal} />}
         >
-            <PriceFeedWarning markets={markets} tone="light" />
+            <PriceFeedWarning markets={markets} />
 
             <section aria-label="Protocol totals" className="flex flex-wrap gap-5">
                 <Tile label="Total market size" value={formatCurrency(supplied)} note={`Supplied across ${markets.length} markets`} isLoading={isLoading} />

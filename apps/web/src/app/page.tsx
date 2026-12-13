@@ -73,7 +73,7 @@ export default function Dashboard() {
                 </>
             }
         >
-            <PriceFeedWarning markets={markets} tone="light" />
+            <PriceFeedWarning markets={markets} />
             {isConnected && <FaucetCard markets={markets} />}
 
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">

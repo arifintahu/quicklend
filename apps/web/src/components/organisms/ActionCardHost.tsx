@@ -11,7 +11,7 @@ export const ActionCardHost: React.FC<{ modal: ReturnType<typeof useActionModal>
             asset={selectedAsset.asset}
             action={selectedAsset.action}
             currentHealthFactor={modal.healthData.healthFactor}
-            maxAmount={modal.getMaxAmount()}
+            getMaxAmount={modal.getMaxAmount}
             onClose={() => modal.setSelectedAsset(null)}
             onConfirm={modal.handleAction}
             calculateProjectedHealthFactor={(amount, action) => modal.calculateProjectedHF(amount, action, selectedAsset.asset)}

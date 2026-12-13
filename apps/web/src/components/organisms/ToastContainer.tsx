@@ -6,46 +6,50 @@ import { useToast } from '@/contexts/ToastContext';
 import { CheckCircle, Loader2, XCircle, Info, X } from 'lucide-react';
 
 const ICONS: Record<string, React.ReactNode> = {
-    pending: <Loader2 size={18} className="animate-spin text-[#00C6FF]" />,
-    success: <CheckCircle size={18} className="text-[#42e695]" />,
-    error: <XCircle size={18} className="text-[#FF4B4B]" />,
-    info: <Info size={18} className="text-[#00C6FF]" />,
+    pending: <Loader2 size={18} className="animate-spin text-ink" aria-hidden="true" />,
+    success: <CheckCircle size={18} className="text-earn" aria-hidden="true" />,
+    error: <XCircle size={18} className="text-risk" aria-hidden="true" />,
+    info: <Info size={18} className="text-ink" aria-hidden="true" />,
 };
 
-const BORDER_COLORS: Record<string, string> = {
-    pending: 'border-[#00C6FF]/30',
-    success: 'border-[#42e695]/30',
-    error: 'border-[#FF4B4B]/30',
-    info: 'border-[#00C6FF]/30',
+const EDGE: Record<string, string> = {
+    pending: 'border-l-ink',
+    success: 'border-l-earn',
+    error: 'border-l-risk',
+    info: 'border-l-ink',
 };
 
 export const ToastContainer: React.FC = () => {
     const { toasts, removeToast } = useToast();
 
     return (
-        <div className="fixed bottom-6 right-6 z-[200] flex flex-col gap-3 pointer-events-none">
+        <div
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-20 right-4 z-[200] flex flex-col gap-3 md:bottom-6 md:right-6"
+        >
             <AnimatePresence>
-                {toasts.map(toast => (
+                {toasts.map((toast) => (
                     <motion.div
                         key={toast.id}
-                        initial={{ opacity: 0, x: 100, scale: 0.9 }}
-                        animate={{ opacity: 1, x: 0, scale: 1 }}
-                        exit={{ opacity: 0, x: 100, scale: 0.9 }}
-                        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                        className={`pointer-events-auto flex items-start gap-3 bg-[#0B0E11]/95 backdrop-blur-sm border ${BORDER_COLORS[toast.type]} rounded-xl p-4 shadow-2xl min-w-[280px] max-w-[360px]`}
+                        initial={{ opacity: 0, x: 100 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 100 }}
+                        transition={{ duration: 0.2 }}
+                        role={toast.type === 'error' ? 'alert' : 'status'}
+                        className={`pointer-events-auto flex min-w-[280px] max-w-[360px] items-start gap-3 rounded-xl border border-l-4 border-line bg-card p-4 text-ink shadow-[0_8px_24px_rgba(16,24,20,0.12)] ${EDGE[toast.type]}`}
                     >
-                        <div className="mt-0.5 flex-shrink-0">{ICONS[toast.type]}</div>
-                        <div className="flex-1 min-w-0">
-                            <div className="font-bold text-sm text-white">{toast.title}</div>
-                            {toast.message && (
-                                <div className="text-xs text-gray-400 mt-1">{toast.message}</div>
-                            )}
+                        <div className="mt-0.5 shrink-0">{ICONS[toast.type]}</div>
+                        <div className="min-w-0 flex-1">
+                            <div className="text-sm font-semibold">{toast.title}</div>
+                            {toast.message && <div className="mt-1 text-[13px] text-ink-muted">{toast.message}</div>}
                         </div>
                         <button
+                            type="button"
                             onClick={() => removeToast(toast.id)}
-                            className="flex-shrink-0 text-gray-500 hover:text-white transition-colors"
+                            aria-label="Dismiss"
+                            className="-m-2 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:text-ink focus-visible:outline-3 focus-visible:outline-ink"
                         >
-                            <X size={16} />
+                            <X size={16} aria-hidden="true" />
                         </button>
                     </motion.div>
                 ))}

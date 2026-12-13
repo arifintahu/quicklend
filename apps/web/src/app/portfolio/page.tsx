@@ -120,7 +120,7 @@ export default function PortfolioPage() {
             description="Everything you have supplied and borrowed on QuickLend, read live from the chain."
             overlays={overlays}
         >
-            <PriceFeedWarning markets={markets} tone="light" />
+            <PriceFeedWarning markets={markets} />
 
             <section aria-label="Summary" className="flex flex-wrap gap-5">
                 <Tile

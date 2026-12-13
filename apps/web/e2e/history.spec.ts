@@ -5,22 +5,18 @@ test.describe('History Page', () => {
         await page.goto('/history');
     });
 
-    test('shows empty state without wallet connection', async ({ page }) => {
-        await expect(page.getByText('No transactions yet')).toBeVisible();
-    });
-
-    test('shows helper text in empty state', async ({ page }) => {
-        await expect(page.getByText('Your transaction history will appear here')).toBeVisible();
+    test('asks to connect without a wallet', async ({ page }) => {
+        await expect(page.getByRole('heading', { name: 'Connect your wallet to see your history.' })).toBeVisible();
     });
 
     test('does not show table headers in empty state', async ({ page }) => {
-        // Table headers should not be visible when there's no data
+        // No wallet means no data, so no table
         await expect(page.getByRole('columnheader', { name: 'Action' })).not.toBeVisible();
     });
 
     test('does not show pagination in empty state', async ({ page }) => {
-        await expect(page.getByText('Previous')).not.toBeVisible();
-        await expect(page.getByText('Next')).not.toBeVisible();
+        await expect(page.getByRole('button', { name: 'Previous' })).not.toBeVisible();
+        await expect(page.getByRole('button', { name: 'Next' })).not.toBeVisible();
     });
 
     test('page layout renders correctly', async ({ page }) => {
