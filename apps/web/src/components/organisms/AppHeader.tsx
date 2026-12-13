@@ -79,7 +79,13 @@ export const AppHeader: React.FC = () => {
                     <Link
                         href="/settings"
                         aria-label="Settings"
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-line text-ink-muted hover:border-ink hover:text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                        aria-current={pathname === '/settings' ? 'page' : undefined}
+                        className={cn(
+                            'inline-flex h-11 w-11 items-center justify-center rounded-[10px] border focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                            pathname === '/settings'
+                                ? 'border-[1.5px] border-ink bg-raised text-ink'
+                                : 'border-line text-ink-muted hover:border-ink hover:text-ink'
+                        )}
                     >
                         <Settings size={18} aria-hidden="true" />
                     </Link>

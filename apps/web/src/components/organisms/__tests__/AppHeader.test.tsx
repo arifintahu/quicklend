@@ -100,3 +100,11 @@ describe('AppHeader wallet menu', () => {
         expect(trigger).toHaveFocus();
     });
 });
+
+describe('AppHeader settings link', () => {
+    it('is not marked current away from Settings', () => {
+        mockWallet(appChain.id);
+        render(<AppHeader />);
+        expect(screen.getByRole('link', { name: 'Settings' })).not.toHaveAttribute('aria-current');
+    });
+});
