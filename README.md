@@ -20,7 +20,7 @@ your laptop with one command. Ready configs exist for **Base Sepolia** (default)
 **Ethereum Sepolia** and **BNB Smart Chain testnet**.
 
 <div align="center">
-  <img src="docs/images/dashboard.png" alt="Dashboard in Simple mode: the safety runway says the collateral can lose 86% of its value before liquidation, with a what-if slider projecting a 70% fall, net worth, borrow room and net APY" width="860" />
+  <img src="docs/images/dashboard.png" alt="Dashboard in Simple mode: the safety runway says the collateral can lose 86% of its value before liquidation (health factor 7.38), a what-if slider projecting a 60% fall to health factor 2.95, and net worth, borrow room and net APY beside it" width="860" />
 </div>
 
 ## Why QuickLend?
