@@ -3,6 +3,7 @@ import { fireEvent, render, renderHook, screen, within } from '@testing-library/
 import MarketsPage from '../markets/page';
 import PortfolioPage from '../portfolio/page';
 import HistoryPage from '../history/page';
+import Dashboard from '../page';
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import * as useIsMobileModule from '@/hooks/useIsMobile';
 import * as useRateModelModule from '@/hooks/useRateModel';
@@ -80,6 +81,41 @@ describe('phone layouts', () => {
         const off = screen.getAllByRole('switch', { name: 'Use WETH as collateral' }).find((s) => s.getAttribute('aria-checked') === 'false')!;
         fireEvent.click(off);
         expect(setCollateral).toHaveBeenCalledWith(WETH.asset, true);
+    });
+
+    it('gives the phone dashboard a title, paired totals and one positions list', () => {
+        localStorage.setItem('quicklend_welcomed', '1');
+        mockPageHooks([WETH_SUPPLY, USDC_DEBT]);
+        withSettings(<Dashboard />);
+        expect(main().getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+        expect(main().getByRole('group', { name: 'View mode' })).toBeInTheDocument();
+
+        const totals = main().getByRole('region', { name: 'Totals' });
+        expect(within(totals).getByText('Can still borrow')).toBeInTheDocument();
+        expect(within(totals).getByText(/a day$/)).toBeInTheDocument();
+
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        const debt = screen.getByRole('listitem', { name: 'USDC borrowed' });
+        fireEvent.click(within(debt).getByRole('button', { name: 'Repay' }));
+        expect(screen.getByTestId('action-card')).toHaveTextContent('repay USDC');
+    });
+
+    it('offers each asset in the phone Earn card', () => {
+        localStorage.setItem('quicklend_welcomed', '1');
+        mockPageHooks([WETH_SUPPLY]);
+        withSettings(<Dashboard />);
+        fireEvent.click(main().getByRole('button', { name: 'Supply WETH' }));
+        expect(screen.getByTestId('action-card')).toHaveTextContent('supply WETH');
+    });
+
+    it('shows Pro markets on the phone dashboard as cards with a link to all markets', () => {
+        localStorage.setItem('quicklend_welcomed', '1');
+        usePro();
+        mockPageHooks([WETH_SUPPLY]);
+        withSettings(<Dashboard />);
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+        expect(within(screen.getByRole('listitem', { name: 'USDC' })).getByText('Utilization')).toBeInTheDocument();
+        expect(main().getByRole('link', { name: 'All markets' })).toHaveAttribute('href', '/markets');
     });
 
     it('lists Pro history as compact rows with block numbers', () => {

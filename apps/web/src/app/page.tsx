@@ -59,6 +59,7 @@ export default function Dashboard() {
     return (
         <PageShell
             title="Dashboard"
+            shortDescription="How safe you are, at a glance."
             overlays={
                 <>
                     <ActionCardHost modal={modal} />
