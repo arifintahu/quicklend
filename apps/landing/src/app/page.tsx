@@ -1,8 +1,9 @@
 import Navbar from "@/components/Navbar";
 import HeroSection from "@/components/HeroSection";
 import StatsSection from "@/components/StatsSection";
-import FeaturesSection from "@/components/FeaturesSection";
 import HowItWorksSection from "@/components/HowItWorksSection";
+import ModesSection from "@/components/ModesSection";
+import SecuritySection from "@/components/SecuritySection";
 import CTABanner from "@/components/CTABanner";
 import Footer from "@/components/Footer";
 
@@ -13,8 +14,9 @@ export default function Home() {
       <main>
         <HeroSection />
         <StatsSection />
-        <FeaturesSection />
         <HowItWorksSection />
+        <ModesSection />
+        <SecuritySection />
         <CTABanner />
       </main>
       <Footer />

@@ -1,33 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import Dashboard from '../page';
+import { SettingsProvider } from '@/contexts/SettingsContext';
 import * as useMarketsModule from '@/hooks/useMarkets';
 import * as useUserPositionsModule from '@/hooks/useUserPositions';
 import * as useProtocolHealthModule from '@/hooks/useProtocolHealth';
 import * as useLendingActionsModule from '@/hooks/useLendingActions';
 import * as useWalletBalanceModule from '@/hooks/useWalletBalance';
+import * as useWalletModule from '@/hooks/useWallet';
 
-// Mock all hooks
 vi.mock('@/hooks/useMarkets');
 vi.mock('@/hooks/useUserPositions');
 vi.mock('@/hooks/useProtocolHealth');
 vi.mock('@/hooks/useLendingActions');
 vi.mock('@/hooks/useWalletBalance');
+vi.mock('@/hooks/useWallet');
 
-// Mock sub-components
-vi.mock('@/components/organisms/Sidebar', () => ({
-    Sidebar: () => <nav data-testid="sidebar">Sidebar</nav>,
-}));
-vi.mock('@/components/organisms/Navbar', () => ({
-    Navbar: () => <header data-testid="navbar">Navbar</header>,
-}));
-vi.mock('@/components/organisms/HealthDial', () => ({
-    HealthDial: ({ healthFactor }: { healthFactor: number }) => (
-        <div data-testid="health-dial">{healthFactor}</div>
-    ),
-}));
 vi.mock('@/components/organisms/ActionCard', () => ({
-    ActionCard: () => <div data-testid="action-card">ActionCard</div>,
+    ActionCard: ({ asset, action }: { asset: { symbol: string }; action: string }) => (
+        <div data-testid="action-card">
+            {action} {asset.symbol}
+        </div>
+    ),
 }));
 vi.mock('@/components/organisms/WelcomeModal', () => ({
     WelcomeModal: () => <div data-testid="welcome-modal">WelcomeModal</div>,
@@ -70,8 +64,56 @@ const mockMarkets: useMarketsModule.MarketData[] = [
     },
 ];
 
+const WETH_COLLATERAL: useUserPositionsModule.UserPosition = {
+    asset: '0x2222222222222222222222222222222222222222',
+    symbol: 'WETH',
+    suppliedAmount: 2, // $5,000, weighted $4,000
+    borrowedAmount: 0,
+    isCollateral: true,
+};
+const USDC_DEBT: useUserPositionsModule.UserPosition = {
+    asset: '0x1111111111111111111111111111111111111111',
+    symbol: 'USDC',
+    suppliedAmount: 0,
+    borrowedAmount: 2000, // HF = 4000 / 2000 = 2.00
+    isCollateral: false,
+};
+
+const openConnectModal = vi.fn();
+
+function mockWallet(isConnected: boolean) {
+    vi.spyOn(useWalletModule, 'useWallet').mockReturnValue({
+        address: isConnected ? '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' : undefined,
+        chain: undefined,
+        isConnected,
+        isConnecting: false,
+        openConnectModal,
+        openAccountModal: vi.fn(),
+        disconnect: vi.fn(),
+        displayAddress: isConnected ? '0xf39F...2266' : null,
+    } as unknown as ReturnType<typeof useWalletModule.useWallet>);
+}
+
+function mockPositions(positions: useUserPositionsModule.UserPosition[], isConnected = true) {
+    vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
+        positions,
+        userPositions: positions,
+        isLoading: false,
+        error: null,
+        refetch: vi.fn(),
+        isConnected,
+        address: isConnected ? '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' : undefined,
+    } as ReturnType<typeof useUserPositionsModule.useUserPositions>);
+    mockWallet(isConnected);
+}
+
+const runwayCard = () => screen.getByRole('region', { name: 'Safety runway' });
+
 describe('Dashboard Page', () => {
     beforeEach(() => {
+        localStorage.clear();
+        localStorage.setItem('quicklend_welcomed', '1');
+        openConnectModal.mockReset();
         vi.spyOn(useMarketsModule, 'useMarkets').mockReturnValue({
             markets: mockMarkets,
             isLoading: false,
@@ -79,15 +121,7 @@ describe('Dashboard Page', () => {
             refetch: vi.fn(),
             isConfigured: true,
         });
-        vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
-            positions: [],
-            userPositions: [],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
+        mockPositions([]);
         vi.spyOn(useProtocolHealthModule, 'useProtocolHealth').mockReturnValue({
             healthFactor: 0,
             status: 'none',
@@ -120,84 +154,88 @@ describe('Dashboard Page', () => {
         });
     });
 
-    it('renders sidebar and navbar', () => {
+    it('asks a disconnected visitor to connect, and connecting is what market buttons do', () => {
+        mockPositions([], false);
         render(<Dashboard />);
 
-        expect(screen.getByTestId('sidebar')).toBeInTheDocument();
-        expect(screen.getByTestId('navbar')).toBeInTheDocument();
+        expect(within(runwayCard()).getByText(/Connect your wallet to see how far/)).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'What would you like to do?' })).toBeInTheDocument();
+
+        const earn = screen.getAllByRole('row').find((r) => within(r).queryByText('USDC') && within(r).queryByRole('button', { name: 'Supply' }));
+        fireEvent.click(within(earn!).getByRole('button', { name: 'Supply' }));
+        expect(openConnectModal).toHaveBeenCalled();
+        expect(screen.queryByTestId('action-card')).not.toBeInTheDocument();
     });
 
-    it('displays health factor section', () => {
+    it('shows the empty runway to a connected account with no positions', () => {
         render(<Dashboard />);
 
-        expect(screen.getByText('Protocol Health')).toBeInTheDocument();
+        expect(within(runwayCard()).getByText('No positions yet. Your runway starts with a first supply.')).toBeInTheDocument();
+        fireEvent.click(within(runwayCard()).getByRole('button', { name: 'Supply an asset' }));
+        // Best supply APY among the mock markets is USDC (3%).
+        expect(screen.getByTestId('action-card')).toHaveTextContent('supply USDC');
     });
 
-    it('displays Net APY', () => {
+    it('says nothing can be liquidated without debt, and totals every supply', () => {
+        mockPositions([WETH_COLLATERAL]);
         render(<Dashboard />);
 
-        expect(screen.getByText('Net APY')).toBeInTheDocument();
+        expect(within(runwayCard()).getByText('You have no loan, so nothing can be liquidated.')).toBeInTheDocument();
+        expect(within(runwayCard()).getByText(/You can borrow up to \$3,750\.00/)).toBeInTheDocument();
+        expect(screen.getAllByText('$5,000.00').length).toBeGreaterThan(0);
     });
 
-    it('displays Collateral and Debt cards', () => {
+    it('states the runway as a share of collateral value when there is debt', () => {
+        mockPositions([WETH_COLLATERAL, USDC_DEBT]);
         render(<Dashboard />);
 
-        expect(screen.getByText('Collateral')).toBeInTheDocument();
-        expect(screen.getByText('Debt')).toBeInTheDocument();
+        const card = runwayCard();
+        expect(within(card).getByText('50%')).toBeInTheDocument();
+        expect(within(card).getByText('You · 2.00')).toBeInTheDocument();
+        expect(within(card).getAllByText('Safe').length).toBeGreaterThan(0);
+        expect(screen.getByRole('img', { name: /Health factor 2\.00, safe/ })).toBeInTheDocument();
     });
 
-    it('renders assets to supply section with markets', () => {
+    it('projects the health factor as the what-if slider moves', () => {
+        mockPositions([WETH_COLLATERAL, USDC_DEBT]);
         render(<Dashboard />);
 
-        // Both markets should appear in "Assets to Supply" and "Assets to Borrow" tables since no positions
-        expect(screen.getByText('Assets to Supply')).toBeInTheDocument();
-        expect(screen.getAllByText('USDC').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('WETH').length).toBeGreaterThan(0);
+        const slider = screen.getByLabelText('What if your collateral loses value?');
+        fireEvent.change(slider, { target: { value: '30' } });
+        expect(slider).toHaveAttribute('aria-valuetext', 'Collateral down 30%, health factor 1.40');
+        expect(within(runwayCard()).getByText('Caution', { selector: 'strong' })).toBeInTheDocument();
+        expect(within(runwayCard()).getByText(/WETH at \$1,750\.00/)).toBeInTheDocument();
+
+        fireEvent.change(slider, { target: { value: '60' } });
+        expect(slider).toHaveAttribute('aria-valuetext', 'Collateral down 60%, health factor 0.80');
+        expect(within(runwayCard()).getByText('Liquidation risk')).toBeInTheDocument();
     });
 
-    it('shows borrow power used', () => {
+    it('lists positions with their actions in Simple mode', () => {
+        mockPositions([WETH_COLLATERAL, USDC_DEBT]);
         render(<Dashboard />);
 
-        expect(screen.getByText('Borrow Power Used')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Your positions' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Repay' }));
+        expect(screen.getByTestId('action-card')).toHaveTextContent('repay USDC');
     });
 
-    it('shows formatted health factor when no positions', () => {
-        render(<Dashboard />);
+    it('switches to Pro from the header and shows the risk figures and markets table', () => {
+        mockPositions([WETH_COLLATERAL, USDC_DEBT]);
+        render(
+            <SettingsProvider>
+                <Dashboard />
+            </SettingsProvider>
+        );
 
-        // With no positions, health factor is exactly 100, displayed as "100.00"
-        expect(screen.getByText('100.00')).toBeInTheDocument();
-    });
+        expect(screen.queryByRole('heading', { name: 'Markets' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Pro' }));
 
-    it('renders with user positions', () => {
-        vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
-            positions: [
-                {
-                    asset: '0x2222222222222222222222222222222222222222',
-                    symbol: 'WETH',
-                    suppliedAmount: 10,
-                    borrowedAmount: 0,
-                    isCollateral: true,
-                },
-            ],
-            userPositions: [
-                {
-                    asset: '0x2222222222222222222222222222222222222222',
-                    symbol: 'WETH',
-                    suppliedAmount: 10,
-                    borrowedAmount: 0,
-                    isCollateral: true,
-                },
-            ],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
-
-        render(<Dashboard />);
-
-        // Should show $25,000.00 in at least one location (collateral card)
-        expect(screen.getAllByText('$25,000.00').length).toBeGreaterThan(0);
+        expect(screen.getByRole('button', { name: 'Pro' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('heading', { name: 'Markets' })).toBeInTheDocument();
+        expect(screen.getByText('Current LTV / max')).toBeInTheDocument();
+        expect(screen.getByText('40.00% / 75.00%')).toBeInTheDocument();
+        expect(screen.getByText('$1,250.00')).toBeInTheDocument(); // WETH liquidation price: 2000 / (2 * 0.8)
+        expect(JSON.parse(localStorage.getItem('quicklend_settings')!).viewMode).toBe('pro');
     });
 });

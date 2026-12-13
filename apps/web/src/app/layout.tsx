@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Roboto_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Roboto_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { Web3Provider } from "@/providers/Web3Provider";
 import { ToastProvider } from "@/contexts/ToastContext";
@@ -18,6 +18,18 @@ const robotoMono = Roboto_Mono({
   subsets: ["latin"],
 });
 
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["400", "500"],
+});
+
 export const metadata: Metadata = {
   title: "QuickLend",
   description: "Hyper-Modern DeFi Lending Protocol",
@@ -31,7 +43,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${inter.variable} ${robotoMono.variable} antialiased min-h-screen relative overflow-x-hidden`}
+        className={`${inter.variable} ${robotoMono.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} antialiased min-h-screen relative overflow-x-hidden`}
       >
         {/* Ambient Background Orbs */}
         <div className="fixed top-[-20%] left-[-10%] w-[800px] h-[800px] bg-[#00C6FF]/20 rounded-full blur-[120px] pointer-events-none mix-blend-screen animate-pulse" />

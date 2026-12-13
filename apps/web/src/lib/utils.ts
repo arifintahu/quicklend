@@ -15,6 +15,11 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
+/** Token amount for display: grouped, up to 4 decimals. */
+export function formatAmount(value: number) {
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(value);
+}
+
 /** USD value of `amount` tokens, or an em dash when the market's price feed is unavailable. */
 export function formatUsdValue(amount: number, market: { price: number; priceAvailable: boolean }) {
   return market.priceAvailable ? formatCurrency(amount * market.price) : '—';

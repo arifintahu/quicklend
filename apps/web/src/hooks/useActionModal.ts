@@ -8,6 +8,7 @@ import { useLendingActions } from '@/hooks/useLendingActions';
 import { useWalletBalance } from '@/hooks/useWalletBalance';
 import {
     calculateHealthFactor,
+    calculateMaxBorrow,
     calculateMaxWithdraw,
     getActionBlockedReason,
     isFullAmount,
@@ -184,18 +185,7 @@ export function useActionModal(markets: MarketData[], userPositions: UserPositio
             return pos?.borrowedAmount ?? 0;
         }
 
-        // borrow
-        const remainingBorrowPower = calculatedHealthData.borrowPowerUsed < 1
-            ? (1 - calculatedHealthData.borrowPowerUsed) * calculatedHealthData.totalCollateralUSD
-            : 0;
-        const maxByPower = asset.price > 0
-            ? remainingBorrowPower / asset.price
-            : 0;
-        return Math.min(
-            asset.availableLiquidity,
-            maxByPower,
-            remainingUnderCap(asset.borrowCap, asset.totalBorrowed)
-        );
+        return calculateMaxBorrow(calculatedHealthData, asset);
     };
 
     /** Markets the user is exposed to (collateral or debt), whose prices the pool needs. */

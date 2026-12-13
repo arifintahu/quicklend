@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { calculateHealthFactor } from '../calculations';
+import {
+    calculateHealthFactor,
+    collateralRunway,
+    healthFactorAfterDrop,
+    healthZone,
+    utilization,
+} from '../calculations';
 import type { MarketData } from '@/hooks/useMarkets';
 import type { UserPosition } from '@/hooks/useUserPositions';
 
@@ -302,5 +308,117 @@ describe('calculateHealthFactor', () => {
         // HF: 850 / 1250 = 0.68
         expect(result.healthFactor).toBeLessThan(1);
         expect(result.healthFactor).toBeCloseTo(0.68, 2);
+    });
+});
+
+describe('calculateHealthFactor dashboard totals', () => {
+    const positions: UserPosition[] = [
+        {
+            asset: '0x2222222222222222222222222222222222222222',
+            symbol: 'WETH',
+            suppliedAmount: 2, // $5,000 collateral, LTV 0.75
+            borrowedAmount: 0,
+            isCollateral: true,
+        },
+        {
+            asset: '0x3333333333333333333333333333333333333333',
+            symbol: 'WBTC',
+            suppliedAmount: 0.1, // $4,500 supplied, not collateral
+            borrowedAmount: 0,
+            isCollateral: false,
+        },
+        {
+            asset: '0x1111111111111111111111111111111111111111',
+            symbol: 'USDC',
+            suppliedAmount: 0,
+            borrowedAmount: 1000,
+            isCollateral: false,
+        },
+    ];
+
+    it('counts every supply in totalSuppliedUSD, collateral or not', () => {
+        const result = calculateHealthFactor(mockMarkets, positions);
+        expect(result.totalSuppliedUSD).toBeCloseTo(9500, 6);
+        expect(result.totalCollateralUSD).toBeCloseTo(5000, 6);
+    });
+
+    it('derives the borrow limit from collateral only, weighted by LTV', () => {
+        const result = calculateHealthFactor(mockMarkets, positions);
+        expect(result.borrowLimitUSD).toBeCloseTo(3750, 6);
+    });
+
+    it('names the asset its liquidation price refers to', () => {
+        const result = calculateHealthFactor(mockMarkets, positions);
+        // (1000 - 0) / (2 * 0.8) = 625
+        expect(result.liquidationAsset).toBe('WETH');
+        expect(result.liquidationPrice).toBeCloseTo(625, 6);
+    });
+
+    it('has no liquidation asset without debt', () => {
+        const result = calculateHealthFactor(mockMarkets, positions.slice(0, 2));
+        expect(result.liquidationAsset).toBeUndefined();
+        expect(result.liquidationPrice).toBeUndefined();
+    });
+});
+
+describe('healthZone', () => {
+    it('splits at 1.0 and 1.5', () => {
+        expect(healthZone(0.99)).toBe('liquidation');
+        expect(healthZone(1)).toBe('caution');
+        expect(healthZone(1.49)).toBe('caution');
+        expect(healthZone(1.5)).toBe('safe');
+        expect(healthZone(100)).toBe('safe');
+    });
+});
+
+describe('collateralRunway', () => {
+    it('is the share of collateral value that can be lost before HF reaches 1', () => {
+        expect(collateralRunway(2)).toBeCloseTo(0.5, 10);
+        expect(collateralRunway(1.25)).toBeCloseTo(0.2, 10);
+    });
+
+    it('is 0 at or below HF 1', () => {
+        expect(collateralRunway(1)).toBe(0);
+        expect(collateralRunway(0.8)).toBe(0);
+    });
+
+    it('lands exactly on HF 1 when that loss is applied', () => {
+        for (const hf of [1.01, 1.5, 2.14, 7.3]) {
+            expect(healthFactorAfterDrop(hf, collateralRunway(hf))).toBeCloseTo(1, 10);
+        }
+    });
+});
+
+describe('healthFactorAfterDrop', () => {
+    it('scales HF by the remaining collateral value', () => {
+        expect(healthFactorAfterDrop(2, 0.25)).toBeCloseTo(1.5, 10);
+        expect(healthFactorAfterDrop(2, 0)).toBe(2);
+    });
+
+    it('matches a full recalculation when collateral prices fall and debt stays', () => {
+        const positions: UserPosition[] = [
+            { asset: '0x2222222222222222222222222222222222222222', symbol: 'WETH', suppliedAmount: 2, borrowedAmount: 0, isCollateral: true },
+            { asset: '0x3333333333333333333333333333333333333333', symbol: 'WBTC', suppliedAmount: 0.05, borrowedAmount: 0, isCollateral: true },
+            { asset: '0x1111111111111111111111111111111111111111', symbol: 'USDC', suppliedAmount: 0, borrowedAmount: 3000, isCollateral: false },
+        ];
+        const before = calculateHealthFactor(mockMarkets, positions).healthFactor;
+        const fallen = mockMarkets.map((m) => (m.symbol === 'USDC' ? m : { ...m, price: m.price * 0.7 }));
+        const after = calculateHealthFactor(fallen, positions).healthFactor;
+        expect(healthFactorAfterDrop(before, 0.3)).toBeCloseTo(after, 10);
+    });
+
+    it('clamps the drop to 0..1', () => {
+        expect(healthFactorAfterDrop(2, -0.5)).toBe(2);
+        expect(healthFactorAfterDrop(2, 1.5)).toBe(0);
+    });
+});
+
+describe('utilization', () => {
+    it('is borrowed over supplied', () => {
+        expect(utilization(mockMarkets[0])).toBeCloseTo(0.5, 10);
+    });
+
+    it('is 0 for an empty market', () => {
+        expect(utilization({ ...mockMarkets[0], totalSupplied: 0, totalBorrowed: 0 })).toBe(0);
     });
 });
