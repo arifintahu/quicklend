@@ -1,0 +1,23 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Only these dependencies may run install scripts; the native addons fall back to pure JS.
+allowBuilds:
+  bufferutil: false
+  esbuild: true
+  keccak: false
+  sharp: true
+  utf-8-validate: false
+
+# dotenv ships agent skills; the app does not need them.
+permissions:
+  dotenv:
+    skills: false
+
+# Run package scripts through pnpm's POSIX shell emulator so `VAR=value cmd` works on Windows too.
+shellEmulator: true
+
+# WalletConnect's transitive use-sync-external-store@1.2 declares React <=18 but works on 19.
+overrides:
+  use-sync-external-store>react:peer: "^19"

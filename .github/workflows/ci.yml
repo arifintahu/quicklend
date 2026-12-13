@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contracts (Foundry)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/contracts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.7.1
+      - run: forge fmt --check
+      - run: forge build --sizes
+      - run: FOUNDRY_PROFILE=ci forge test -vv
+      - name: ABI is up to date
+        run: |
+          node scripts/export-abi.mjs
+          git diff --exit-code -- ts/abi.ts
+
+  apps:
+    name: Apps (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Apps only: contract tests/lint need Foundry and run in the job above. ^build still builds the ABI package.
+      - run: pnpm turbo run lint typecheck test build --filter="./apps/*" --continue
+        env:
+          NEXT_PUBLIC_CHAIN_ID: "84532"

@@ -21,7 +21,7 @@ cd quicklend
 ### 2. Smart Contracts
 
 ```bash
-cd smart-contract
+cd packages/contracts
 
 # Install dependencies (git submodules)
 git submodule update --init --recursive
@@ -50,10 +50,10 @@ After deployment, extract contract addresses from `broadcast/Deploy.s.sol/31337/
 ### 3. Backend (Indexer & API)
 
 ```bash
-cd backend
+cd apps/api
 
 # Install dependencies
-npm install
+pnpm install
 
 # Setup environment
 cp .env.example .env
@@ -63,13 +63,13 @@ cp .env.example .env
 docker compose up -d
 
 # Generate database migrations (from Drizzle schema)
-npm run db:generate
+pnpm db:generate
 
 # Run database migrations
-npm run db:migrate
+pnpm db:migrate
 
 # Start development server
-npm run dev
+pnpm dev
 ```
 
 The backend API will be available at `http://localhost:3001`. Swagger docs at `/docs`.
@@ -77,17 +77,17 @@ The backend API will be available at `http://localhost:3001`. Swagger docs at `/
 ### 4. Frontend
 
 ```bash
-cd frontend
+cd apps/web
 
 # Install dependencies
-npm install
+pnpm install
 
 # Setup environment
 cp .env.local.example .env.local
 # Edit .env.local with contract addresses and WalletConnect Project ID
 
 # Run development server
-npm run dev
+pnpm dev
 ```
 
 The frontend will be available at `http://localhost:3000`.
@@ -151,7 +151,7 @@ NEXT_PUBLIC_API_URL=http://localhost:3001
 ### Smart Contract Tests (Forge)
 
 ```bash
-cd smart-contract
+cd packages/contracts
 forge test                           # Run all tests
 forge test --match-test testName     # Run a single test
 forge test -vvv                      # Verbose output with traces
@@ -162,10 +162,10 @@ forge coverage                       # Coverage report
 ### Frontend Unit Tests (Vitest)
 
 ```bash
-cd frontend
-npm run test              # Run all unit tests once
-npm run test:watch        # Run in watch mode
-npm run test:coverage     # Run with coverage report
+cd apps/web
+pnpm test              # Run all unit tests once
+pnpm test:watch        # Run in watch mode
+pnpm test:coverage     # Run with coverage report
 ```
 
 Unit tests cover:
@@ -178,9 +178,9 @@ Unit tests cover:
 #### Local
 
 ```bash
-cd frontend
+cd apps/web
 npx playwright install        # Install browsers (first time only)
-npm run test:e2e              # Run all E2E tests
+pnpm test:e2e              # Run all E2E tests
 ```
 
 E2E tests require the frontend dev server on port 3000. Playwright starts it automatically if not already running.

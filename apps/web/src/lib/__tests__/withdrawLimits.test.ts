@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest';
+import { calculateMaxWithdraw, isFullAmount, toDecimalString } from '../calculations';
+import type { MarketData } from '@/hooks/useMarkets';
+import type { UserPosition } from '@/hooks/useUserPositions';
+
+const market = (symbol: string, price: number, ltv: number): MarketData => ({
+    asset: '0x1111111111111111111111111111111111111111',
+    symbol,
+    decimals: 18,
+    ltv,
+    liquidationThreshold: ltv + 0.05,
+    supplyAPY: 0,
+    borrowAPY: 0,
+    totalSupplied: 0,
+    totalBorrowed: 0,
+    availableLiquidity: 0,
+    price,
+});
+const usdc = market('USDC', 1, 0.8);
+const weth = market('WETH', 2000, 0.75);
+const pos = (symbol: string, supplied: number, borrowed: number, isCollateral = true): UserPosition => ({
+    asset: '0x1111111111111111111111111111111111111111',
+    symbol,
+    suppliedAmount: supplied,
+    borrowedAmount: borrowed,
+    isCollateral,
+});
+
+describe('calculateMaxWithdraw', () => {
+    it('allows the full balance without debt', () => {
+        expect(calculateMaxWithdraw([usdc], [pos('USDC', 1000, 0)], usdc)).toBe(1000);
+    });
+
+    it('allows the full balance of non-collateral even with debt', () => {
+        const positions = [pos('USDC', 1000, 0, false), pos('WETH', 1, 0.5)];
+        expect(calculateMaxWithdraw([usdc, weth], positions, usdc)).toBe(1000);
+    });
+
+    it('limits collateral withdrawals by LTV, not liquidation threshold', () => {
+        // 10,000 USDC at 80% LTV = 8,000 capacity; 6,000 debt -> 2,000 / 0.8 = 2,500 withdrawable (minus margin)
+        const positions = [pos('USDC', 10_000, 0), pos('WETH', 0, 3)];
+        const max = calculateMaxWithdraw([usdc, weth], positions, usdc);
+        expect(max).toBeLessThan(2500);
+        expect(max).toBeGreaterThan(2480);
+    });
+
+    it('returns 0 when already above the LTV limit', () => {
+        const positions = [pos('USDC', 10_000, 0), pos('WETH', 0, 4.1)];
+        expect(calculateMaxWithdraw([usdc, weth], positions, usdc)).toBe(0);
+    });
+});
+
+describe('isFullAmount / toDecimalString', () => {
+    it('detects a full-balance entry', () => {
+        expect(isFullAmount(12.5, 12.5)).toBe(true);
+        expect(isFullAmount(12.4, 12.5)).toBe(false);
+        expect(isFullAmount(0, 0)).toBe(false);
+    });
+
+    it('never produces exponent notation', () => {
+        expect(toDecimalString(1e-7, 18)).toBe('0.0000001');
+        expect(toDecimalString(1234567.5, 6)).toBe('1234567.5');
+    });
+});

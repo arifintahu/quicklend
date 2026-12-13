@@ -1,136 +1,114 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-## Project Overview
-
-QuickLend is a decentralized, non-custodial lending protocol. Users supply ERC-20 tokens to earn interest (receiving yield-bearing qTokens) or take over-collateralized loans. The project has three independent packages: smart contracts, frontend, and backend.
-
-## Commands
-
-### Smart Contracts (Foundry)
-```bash
-cd smart-contract
-forge build                          # Compile contracts
-forge test                           # Run all tests
-forge test --match-test testName     # Run a single test
-forge test -vvv                      # Verbose output with traces
-forge test --gas-report              # Gas usage report
-forge coverage                       # Coverage report
-anvil                                # Start local chain (port 8545)
-forge script script/Deploy.s.sol:DeployScript --rpc-url http://localhost:8545 --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 --broadcast
-```
-
-### Frontend (Next.js 16)
-```bash
-cd frontend
-npm install
-npm run dev                          # Dev server on :3000
-npm run build                        # Production build
-npm run lint                         # ESLint
-```
-
-### Backend (Fastify)
-```bash
-cd backend
-npm install
-docker-compose up -d                 # Start PostgreSQL + Redis
-npm run db:generate                  # Generate Drizzle migrations
-npm run db:migrate                   # Run migrations
-npm run dev                          # Dev server on :3001 (tsx watch)
-npm run build                        # TypeScript compile to dist/
-npm run db:studio                    # Drizzle Studio GUI
-```
+Architecture and coding standards for QuickLend. Setup, commands and deployment are in
+[README.md](README.md).
 
 ## Architecture
 
-### Three-Package Structure (not a monorepo)
-- **smart-contract/** — Foundry project, Solidity 0.8.20. Core protocol logic.
-- **frontend/** — Next.js 16 App Router, React 19, TypeScript. Web3 UI.
-- **backend/** — Fastify 5, TypeScript (ESM). Blockchain indexer + REST API.
+### System
 
-### Smart Contract Layer
-- **LendingPool.sol** (`src/core/`) — Main entry point: supply, borrow, repay, withdraw, liquidate. Uses OpenZeppelin ReentrancyGuard and Pausable.
-- **qToken.sol** (`src/tokens/`) — Yield-bearing ERC20 minted/burned by LendingPool. Exchange rate grows with accrued interest.
-- **InterestRateModel.sol** (`src/core/`) — Stateless rate calculator using WAD arithmetic (Solady FixedPointMathLib).
-- **UiPoolDataProvider.sol** (`src/periphery/`) — Read-only aggregator for frontend data queries.
-- **Interfaces** in `src/interfaces/`, mock contracts in `src/mocks/`.
-- Dependencies managed via git submodules (`lib/`): OpenZeppelin, Solady, forge-std.
-
-### Frontend Layer
-- **Component pattern**: Atomic design — `components/atoms/`, `molecules/`, `organisms/`, `templates/`.
-- **Web3 stack**: Wagmi + Viem for chain interaction, RainbowKit for wallet UI, TanStack Query for data fetching.
-- **State**: Custom hooks (`hooks/`) for contract reads/writes and backend API queries.
-- **Key hooks**: `useLendingActions`, `useMarkets`, `useProtocolHealth`, `useTokenApproval`, `useUserPositions`, `useWallet`, `useWalletBalance`, `useTransactionHistory`.
-- **Contract ABIs and addresses**: Defined in `lib/contracts.ts`, addresses loaded from `NEXT_PUBLIC_*` env vars.
-- **API client**: `lib/api.ts` — backend API calls for history and analytics.
-- **Calculations**: `lib/calculations.ts` — client-side financial math (health factor, APY, etc.).
-- **Path alias**: `@/*` maps to `./src/*`.
-
-#### Key Atoms
-- **`ErrorBoundary`** — Client-side React class component. Wraps the entire app in `layout.tsx`. Shows "Your funds are safe" recovery UI.
-- **`Skeleton`** — Shimmer loading placeholder: `<div className="animate-pulse bg-white/10 rounded" />`. Used in dashboard and markets stat cards.
-- **`Button`** — Variants: `primary`, `secondary`, `danger`, `ghost`, `warning` (amber gradient, for Borrow actions).
-
-#### Key Organisms
-- **`ActionCard`** — Multi-step modal: `input → approve → confirm`. Handles token approval flow via `useTokenApproval`. `isConfirmBlocked` guards `borrow` and `withdraw` when projected HF < 1.0. `resetApprove()` is called on action-type change and on "Back" navigation to prevent stale `isApproved` latch.
-- **`BottomNav`** — Fixed mobile tab bar (`md:hidden`). Four tabs: Dashboard, Markets, Portfolio, History. Amber active indicator.
-- **`Sidebar`** — Hidden on mobile (`hidden md:flex`). Visible only on `md+`.
-
-#### Contexts
-- **`SettingsContext`** (`contexts/SettingsContext.tsx`) — Persists `{ currency: 'USD'|'EUR'|'GBP', language: string }` to `localStorage` under key `quicklend_settings`. Uses lazy `useState` initializer (no `useEffect`). Validates parsed data before applying. Exposes `useSettings()`.
-- **`ToastContext`** — Toast notifications. `useToast()` must be called inside `ToastProvider` (in `layout.tsx`).
-
-#### ESLint Note
-The project uses a custom `react-hooks/set-state-in-effect` rule. Avoid `setState` inside `useEffect` bodies. Use lazy `useState` initializers for localStorage reads, and `useMemo` for derived values instead of state+effect pairs.
-
-### Backend Layer
-- **API routes** in `src/api/routes/`: `health`, `markets`, `users`, `analytics`. Swagger docs at `/docs`.
-- **Event indexer** in `src/indexer/`: Backfills historical events and watches for new ones in real-time. Materializes `userPositions` and `liquidationLogs`.
-- **Market snapshots** in `src/indexer/snapshots.ts`: Periodic (60s) snapshot of on-chain market data via UiPoolDataProvider.
-- **Database**: PostgreSQL via Drizzle ORM. Schema in `src/db/schema.ts`. Tables: events, userPositions, marketSnapshots, notificationPreferences, indexerState, liquidationLogs.
-- **Cache**: Redis via ioredis (`src/lib/redis.ts`). Markets API cached with 30s TTL.
-- **Blockchain client**: Viem for reading on-chain data (`src/lib/viem.ts`).
-- **Validation**: `@sinclair/typebox` for JSON schema validation on routes.
-- **Path alias**: `@/*` maps to `./src/*`.
-
-### Key Data Flow
-1. Smart contracts emit events on supply/borrow/repay/withdraw/liquidate
-2. Backend indexes these events into PostgreSQL (`events` table)
-3. Backend materializes `userPositions` and `marketSnapshots` from events
-4. Frontend reads from backend API for historical data and from contracts directly (via UiPoolDataProvider) for real-time data
-
-## Docker Sandbox (Recommended)
-
-Run the entire stack with a single command:
-```bash
-make up          # Build and start all services (postgres, redis, anvil, deployer, backend, frontend)
-make logs        # Follow logs from all services
-make down        # Stop everything and clean volumes
-make deploy      # Re-deploy contracts only
+```
+ Wallet ──► apps/web (Next.js) ──reads──► UiPoolDataProvider ─┐
+   │                          └─writes─► LendingPool ◄────────┘
+   │                                         │ events
+   │                          apps/api ◄─────┘ indexer → PostgreSQL → REST (history, analytics)
+   └──────── history/analytics ◄─ apps/api
+ ChainlinkPriceOracle ◄─ LendingPool (prices)      packages/contracts ─► typed ABIs + deployments ─► apps
 ```
 
-This starts: PostgreSQL, Redis, Anvil (local chain), auto-deploys contracts, starts backend (with indexer), and frontend.
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:3001 (Swagger docs at /docs)
-- Anvil RPC: http://localhost:8545
+- Real-time state (balances, health, rates) comes **from the chain**, via `UiPoolDataProvider`.
+  The API serves only **historical and aggregated** data (events, snapshots, analytics). Never
+  make the UI depend on the API for anything a user acts on.
+- `packages/contracts` is the single source of truth for ABIs (`ts/abi.ts`, generated) and
+  deployed addresses (`deployments/<chainId>.json`, committed). Apps import `@quicklend/contracts`;
+  they never hand-copy ABIs or addresses. Env vars only override addresses.
+- The app targets one chain at a time (`NEXT_PUBLIC_CHAIN_ID` / `CHAIN_ID`). Every write passes
+  `chainId` so a wallet on the wrong network is prompted to switch instead of sending elsewhere.
 
-Test tokens are auto-minted to the default Anvil account (`0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`).
+### Contracts (`packages/contracts/src`)
 
-## Manual Environment Setup
+| Contract | Role |
+|---|---|
+| `core/LendingPool.sol` | All user entry points: supply, withdraw, borrow, repay, liquidate, collateral toggle. Holds all funds. `Ownable2Step`, `Pausable`, `ReentrancyGuard`. |
+| `tokens/qToken.sol` | Per-market share token. Only the pool mints, burns or seizes; user transfers call back `checkHealthAfterTransfer`. |
+| `oracles/ChainlinkPriceOracle.sol` | USD price in WAD. Write-once feed per asset; staleness, sign and sequencer checks. |
+| `core/InterestRateModel.sol` | Stateless rate math (linear, reserve factor 10%). |
+| `periphery/UiPoolDataProvider.sol` | Read-only aggregation for the UI; tolerates a failing feed (price 0). |
+| `mocks/` | Test tokens (owner mint + rate-limited faucet), mock feeds. Never on a chain with real value. |
 
-- Frontend env: `frontend/.env.local` (copy from `.env.local.example`) — contract addresses, WalletConnect project ID, API URL
-- Backend env: `backend/.env` (copy from `.env.example`) — DATABASE_URL, REDIS_URL, RPC_URL, contract addresses
-- Local chain: Anvil on port 8545, chain ID 31337
-- After deploying contracts, extract addresses from `smart-contract/broadcast/Deploy.s.sol/31337/run-latest.json`
+Accounting model, which every contract change must preserve:
+- Supply claim = shares × (`totalSupplied` + 1) / (qToken supply + 1). `totalSupplied` is internal
+  accounting, never `balanceOf`, so donations cannot move the exchange rate.
+- Debt = `userBorrowShares` × `borrowIndex`. `totalBorrowed` is always re-derived as
+  `totalBorrowShares × borrowIndex` (rounded up) after any change.
+- Invariant per asset: `cash + totalBorrowed >= totalSupplied + totalReserves`.
+- Rounding always favors the protocol: shares minted down, shares burned up, debt up, debt repaid down.
+- Risk checks: actions that add risk (borrow, withdraw collateral, disable collateral, qToken
+  transfer) use **LTV**. Liquidation eligibility uses the **liquidation threshold**. Markets
+  require `liqThreshold × (1 + liqBonus) < 1`.
+- Users without debt never touch the oracle, so feed outages cannot lock them in.
+- Bad debt (debt with no collateral left after a liquidation) is written off: reserves first, then
+  `totalSupplied`, pro rata.
 
-## Protocol Parameters
+### API (`apps/api/src`)
 
-- Interest: 2% base rate, 10% slope, 10% reserve factor
-- Liquidation: 50% close factor, up to 20% liquidation bonus
-- Default mock prices: USDC=$1, WETH=$2,500, WBTC=$45,000
-- Health factor < 1.0 triggers liquidation eligibility
+Layered, wired by abstract factories (`api/factories`, `repositories/DatabaseRepositoryFactory`,
+`services/AppServiceFactory`, `indexer/IndexerFactory`):
 
-## Documentation
+`routes → handlers → services → repositories → Drizzle/PostgreSQL`, with Redis for response caching.
 
-Detailed specs live in `docs/`: PRODUCT_REQUIREMENT_DOC.md (functional requirements), TECH_SPEC.md (contract architecture and data structures), DESIGN_PHILOSOPHY.md (UI/UX principles), SMART_CONTRACT_INTEGRATION.md (frontend integration guide). Smart contract security findings in `smart-contract/SECURITY_AUDIT.md`.
+- `indexer/`: backfills from the deployment `startBlock`, then watches live; `processor.ts`
+  materializes `user_positions` and `liquidation_logs` from events. Positions there are
+  event-derived approximations (principal, not accrued interest); the chain is authoritative.
+- Schema lives in `db/schema.ts`; migrations in `drizzle/` are generated (`drizzle-kit generate`)
+  and committed. Never edit an applied migration.
+- Request validation uses TypeBox schemas in `api/schemas`.
+
+### Web (`apps/web/src`)
+
+- Atomic design: `components/atoms` → `molecules` → `organisms`; pages in `app/` (App Router).
+- Chain access only through hooks in `hooks/` (wagmi + TanStack Query). Contract config lives in
+  `lib/contracts.ts`, chain config in `lib/wagmi.ts`, financial math in `lib/calculations.ts`
+  (pure functions, unit tested).
+- Full-balance withdraw and repay send `type(uint256).max` (the contract's `max` path), never a
+  float round-trip of the displayed balance.
+- `ActionCard` is the single multi-step flow (input → approve → confirm). It blocks borrow and
+  withdraw when the projected health factor is below 1.
+- Contexts: `SettingsContext` (persisted to `localStorage`), `ToastContext`.
+
+## Coding standards
+
+### General
+- TypeScript strict everywhere, ESM, path alias `@/*` → `./src/*` in apps.
+- Match the existing patterns in the package you touch. Keep diffs surgical.
+- Conventional Commits; branch names `<type>/<slug>`.
+
+### Solidity
+- Solidity 0.8.39, `evm_version = cancun` (supported on every target chain), via-IR.
+- Use OpenZeppelin and Solady (`FixedPointMathLib`) rather than custom math or auth.
+- Checks-effects-interactions plus `nonReentrant` on every state-changing external function.
+  Measure received amounts (`balanceOf` before and after) for every inbound transfer.
+- Custom errors, no revert strings. NatSpec on every external function. `forge fmt` (config in `foundry.toml`).
+- Every change to fund-moving logic needs tests: unit tests, fuzz tests for math, and an update to
+  `test/invariant/` if accounting changes. Security fixes get a regression test in `test/audit/`.
+- After changing a contract interface, run `pnpm --filter @quicklend/contracts abi` and commit
+  `ts/abi.ts`.
+- Admin powers must be bounded. New admin functions need a reason, events, and a note in
+  README "Before mainnet" if they can move user funds.
+
+### TypeScript apps
+- Validate input at the edge: TypeBox on API routes, and viem `getAddress` for addresses.
+- Use `bigint` for on-chain amounts in logic. Convert to `number` only for display.
+- No `any`. Narrow `unknown` errors explicitly.
+- React: no `setState` inside `useEffect` bodies (enforced by lint). Use lazy `useState`
+  initializers, derive values with `useMemo`, or use the previous-props pattern.
+- Accessible UI: labels, roles and `aria-*` on interactive elements, keyboard support, sufficient contrast.
+- Tests with Vitest. Test pure logic (`lib/`, services, the indexer processor) and bug fixes.
+  Skip trivial glue.
+
+### Tooling
+- pnpm only (version pinned in `package.json`). Install-script permissions are in
+  `pnpm-workspace.yaml`; approve new ones deliberately.
+- Turborepo tasks: `build`, `dev`, `lint`, `typecheck`, `test`, `format`. Each package exposes the
+  ones it supports.
+- Done means `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` all pass.

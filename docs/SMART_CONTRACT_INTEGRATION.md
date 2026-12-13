@@ -67,17 +67,17 @@ graph TD
 
 ### Docker Sandbox (Anvil)
 
-When using `make up`, the deploy script (`scripts/deploy-and-extract.sh`) automatically extracts addresses and writes them to env files:
+When using `pnpm local`, the deploy script (`packages/contracts/script/Deploy.s.sol + SeedLocal.s.sol`) automatically extracts addresses and writes them to env files:
 
 - `/artifacts/frontend.env` — loaded by the frontend container
 - `/artifacts/backend.env` — loaded by the backend container
 
 ### Manual Development
 
-After deploying contracts locally, addresses are in `smart-contract/broadcast/Deploy.s.sol/31337/run-latest.json`. Copy them to env files:
+After deploying contracts locally, addresses are in `packages/contracts/broadcast/Deploy.s.sol/31337/run-latest.json`. Copy them to env files:
 
 ```bash
-# frontend/.env.local
+# apps/web/.env.local
 NEXT_PUBLIC_LENDING_POOL_ADDRESS=0x...
 NEXT_PUBLIC_UI_DATA_PROVIDER_ADDRESS=0x...
 NEXT_PUBLIC_PRICE_ORACLE_ADDRESS=0x...
@@ -87,7 +87,7 @@ NEXT_PUBLIC_WBTC_ADDRESS=0x...
 NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_project_id
 NEXT_PUBLIC_API_URL=http://localhost:3001
 
-# backend/.env
+# apps/api/.env
 LENDING_POOL_ADDRESS=0x...
 UI_DATA_PROVIDER_ADDRESS=0x...
 USDC_ADDRESS=0x...
@@ -145,7 +145,7 @@ Defined inline in `lib/contracts.ts` (no ABI file imports). Exports:
 
 ### Hook Architecture
 
-All hooks are in `frontend/src/hooks/` and use the `'use client'` directive.
+All hooks are in `apps/web/src/hooks/` and use the `'use client'` directive.
 
 #### `useMarkets` — Fetch All Market Data
 
@@ -499,17 +499,17 @@ All write operations go through `useLendingActions`:
 
 ### Frontend Unit Tests (Vitest)
 
-Located in `frontend/src/__tests__/`, `frontend/src/hooks/__tests__/`, and `frontend/src/lib/__tests__/`.
+Located in `apps/web/src/__tests__/`, `apps/web/src/hooks/__tests__/`, and `apps/web/src/lib/__tests__/`.
 
 ```bash
-cd frontend
+cd apps/web
 npx vitest run              # Run all tests
 npx vitest --coverage       # With coverage report
 ```
 
 ### Frontend E2E Tests (Playwright)
 
-Located in `frontend/e2e/`. Tests navigation, dashboard rendering, market tables, and history pages.
+Located in `apps/web/e2e/`. Tests navigation, dashboard rendering, market tables, and history pages.
 
 ```bash
 # Local
@@ -522,7 +522,7 @@ make e2e
 ### Smart Contract Tests (Foundry)
 
 ```bash
-cd smart-contract
+cd packages/contracts
 forge test                          # All tests
 forge test --match-test testSupply  # Single test
 forge test -vvv                     # Verbose traces

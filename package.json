@@ -1,0 +1,26 @@
+{
+  "name": "quicklend",
+  "private": true,
+  "description": "QuickLend \u00e2\u20ac\u201d non-custodial, over-collateralized lending protocol (contracts, API, web app, landing page)",
+  "license": "MIT",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "format": "turbo run format",
+    "local": "git submodule update --init --recursive && docker compose up -d --build && node scripts/wait-for-stack.mjs",
+    "local:logs": "docker compose logs -f",
+    "local:down": "docker compose down -v",
+    "contracts:deploy": "pnpm --filter @quicklend/contracts deploy:testnet",
+    "local:e2e": "docker compose --profile e2e up --build --exit-code-from e2e e2e"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14"
+  }
+}

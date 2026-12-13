@@ -1,208 +1,157 @@
-<p align="center">
-  <h1 align="center">QuickLend Protocol</h1>
-  <p align="center">
-    <strong>A Decentralized, Non-Custodial Lending Protocol</strong>
-  </p>
-  <p align="center">
-    <a href="#features">Features</a> •
-    <a href="#architecture">Architecture</a> •
-    <a href="#quick-start">Quick Start</a> •
-    <a href="#tech-stack">Tech Stack</a> •
-    <a href="#documentation">Documentation</a>
-  </p>
-</p>
+# QuickLend
 
----
+A non-custodial, over-collateralized lending protocol for EVM chains. Supply ERC-20 tokens to earn
+interest (as yield-bearing qToken shares) or borrow against your collateral. Prices come from
+Chainlink; risky positions are liquidated by anyone for a bonus.
 
-## Overview
+**Status:** testnet. Ready configs for **Base Sepolia** (default), **Ethereum Sepolia** and
+**BNB Smart Chain testnet**. Not audited by a third party: do not deploy with real funds before
+the [mainnet checklist](#before-mainnet) is done.
 
-**QuickLend** is a decentralized, non-custodial liquidity protocol where users can participate as **Suppliers** (providing liquidity to earn interest) or **Borrowers** (taking over-collateralized loans). The protocol uses pooled liquidity, algorithmic interest rates based on utilization, and a robust health factor system for position management.
+## Monorepo
 
-### Core Philosophy
+pnpm workspaces + Turborepo.
 
-- **Pooled Liquidity** — No peer-to-peer matching; users interact with a smart contract pool
-- **Over-Collateralization** — All loans must be backed by more value than the debt to ensure solvency
-- **Algorithmic Interest** — Rates are determined by the ratio of borrowed funds to supplied funds
+| Path | Package | What it is |
+|---|---|---|
+| `packages/contracts` | `@quicklend/contracts` | Solidity (Foundry): `LendingPool`, `qToken`, `ChainlinkPriceOracle`, `InterestRateModel`, `UiPoolDataProvider`. Also exports typed ABIs and deployment records to the apps. |
+| `apps/web` | `@quicklend/web` | Next.js 16 / React 19 dApp (wagmi, viem, RainbowKit) |
+| `apps/api` | `@quicklend/api` | Fastify 5 indexer + REST API (PostgreSQL via Drizzle, Redis) |
+| `apps/landing` | `@quicklend/landing` | Marketing site (Next.js) |
 
----
+Architecture and coding standards live in [CLAUDE.md](CLAUDE.md). Deeper specs are in [`docs/`](docs).
 
-## Features
+## Prerequisites
 
-- **Supply & Withdraw** — Deposit ERC-20 tokens and receive yield-bearing qTokens
-- **Borrow & Repay** — Take over-collateralized loans against your supplied assets
-- **Multi-Asset Support** — Supply Asset A and borrow Asset B with cross-collateral support
-- **Liquidations** — Third-party liquidators can liquidate unhealthy positions for a bonus
-- **Real-time Health Factor** — Monitor position health with USD-denominated calculations
-- **Gas Optimized** — Built with Solady's FixedPointMathLib for efficient on-chain math
-
----
-
-## Architecture
-
-```
-quicklend/
-├── smart-contract/     # Foundry-based Solidity smart contracts
-│   ├── src/
-│   │   ├── core/       # LendingPool, InterestRateModel
-│   │   ├── tokens/     # qToken (yield-bearing ERC20)
-│   │   ├── interfaces/ # Contract interfaces
-│   │   ├── periphery/  # UiPoolDataProvider
-│   │   └── mocks/      # Test mocks
-│   └── test/           # Foundry tests
-├── frontend/           # Next.js 16 frontend application
-│   └── src/
-│       ├── app/        # Next.js App Router pages
-│       ├── components/ # React components
-│       ├── hooks/      # Wagmi & custom hooks
-│       ├── lib/        # Utilities & contract configs
-│       ├── providers/  # RainbowKit & QueryClient providers
-│       └── store/      # Zustand state management
-├── backend/            # Fastify-based indexer & API server
-│   └── src/
-│       ├── api/        # REST API routes
-│       ├── config/     # Environment configuration
-│       ├── db/         # Drizzle ORM schemas & migrations
-│       └── lib/        # Utilities & blockchain clients
-└── docs/               # Design docs & specifications
-```
-
-### Smart Contract Architecture
-
-```mermaid
-graph TD
-    User[User] -->|Supply/Borrow/Repay| LP[LendingPool]
-    Frontend[Frontend] -->|Read Data| UDP[UiPoolDataProvider]
-
-    subgraph Core Protocol
-        LP -->|Mint/Burn| qT[qToken]
-        LP -->|Get Rates| IRM[InterestRateModel]
-        LP -->|Get Prices| Oracle[PriceOracle]
-        LP -->|Transfer Assets| ERC20[Underlying ERC20]
-    end
-
-    subgraph Periphery
-        UDP -->|Read State| LP
-        UDP -->|Read Prices| Oracle
-    end
-```
-
-### Core Contracts
-
-| Contract | Description |
-|----------|-------------|
-| **LendingPool.sol** | Main entry point for Supply, Borrow, Repay, Withdraw, Liquidate |
-| **qToken.sol** | Yield-bearing ERC20 representing pool share |
-| **InterestRateModel.sol** | Stateless contract for rate calculations (WAD arithmetic) |
-| **UiPoolDataProvider.sol** | Read-only aggregator for frontend data |
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- **Docker** and **Docker Compose**
-
-### Run with Docker
+- Node.js 22+ (24 recommended) and pnpm. Any pnpm version works: the repo pins `pnpm@12.29.0`
+  and pnpm switches to it automatically.
+- [Foundry](https://getfoundry.sh) (`forge`, `cast`, `anvil`) for contract work
+- Docker (Desktop) for the local stack
 
 ```bash
-make up          # Build and start all services
+git clone --recurse-submodules <repo-url> quicklend
+cd quicklend
+pnpm install
 ```
 
-This starts the full stack:
+## Run everything locally (one command)
 
-| Service      | Port  | Description                                       |
-|------------- |------ |-------------------------------------------------- |
-| **anvil**    | 8545  | Local EVM chain                                   |
-| **deployer** | —     | Deploys contracts, seeds liquidity & test positions |
-| **postgres** | 5432  | PostgreSQL 16 database                            |
-| **redis**    | 6379  | Redis 7 cache                                     |
-| **backend**  | 3001  | Fastify API + blockchain event indexer            |
-| **frontend** | 3000  | Next.js web application                           |
+```bash
+pnpm local          # or: make up
+```
 
-Open [http://localhost:3000](http://localhost:3000) and connect with the test wallet below.
+This starts Anvil, deploys and seeds the contracts, then starts PostgreSQL, Redis, the
+indexer/API, the web app and the landing page, and waits until they answer:
 
-### Test Wallet
-
-The Docker sandbox pre-seeds positions for the default Anvil account:
-
-| | |
+| Service | URL |
 |---|---|
-| **Mnemonic** | `test test test test test test test test test test test junk` |
-| **Account** | `0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266` |
-| **Private Key** | `0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80` |
+| Web app | http://localhost:3000 |
+| API + Swagger | http://localhost:3001 (docs at `/docs`) |
+| Landing page | http://localhost:3002 |
+| Anvil RPC | http://localhost:8545 (chain id 31337) |
 
-Import this mnemonic into MetaMask, add the Anvil network (`http://localhost:8545`, Chain ID `31337`), and you will see:
-
-- **Supplied**: 10 WETH (~$25,000), 0.5 WBTC (~$22,500)
-- **Borrowed**: 5,000 USDC
-- **Wallet balances**: 1M USDC, 90 WETH, 9.5 WBTC
-
-Three other Anvil accounts (#1-#3) act as liquidity providers, each supplying large amounts of USDC, WETH, and WBTC respectively, so there is enough pool liquidity for borrowing and testing liquidations.
-
-### Docker Commands
+To use it from a browser wallet, add the network above and import Anvil account #0
+(`0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`; its key is Anvil's public test key). Demo
+positions for several wallets are seeded from
+`packages/contracts/deployments/config/local-wallets.json`.
 
 ```bash
-make up       # Build and start all services
-make down     # Stop all services and remove volumes
-make logs     # Follow logs from all services
-make e2e      # Run E2E tests in Docker
-make deploy   # Re-deploy contracts only
-make clean    # Stop services, remove volumes and images
+pnpm local:logs     # follow logs
+pnpm local:e2e      # Playwright end-to-end tests against the stack
+pnpm local:down     # stop and wipe volumes
 ```
 
-> Environment variables (contract addresses, database URLs) are injected automatically in Docker — no manual `.env` configuration needed.
+## Develop
 
-For manual setup and local development, see **[DEV.md](DEV.md)**.
+```bash
+pnpm dev            # all apps in watch mode (needs Postgres/Redis/Anvil, e.g. from pnpm local)
+pnpm build          # build everything (Turborepo, cached)
+pnpm lint           # ESLint + forge fmt --check
+pnpm typecheck
+pnpm test           # Vitest (apps) + forge test (contracts)
+pnpm --filter @quicklend/web dev            # one package
+pnpm --filter @quicklend/contracts abi      # regenerate typed ABIs after changing contracts
+```
 
----
+Contracts only:
 
-## Tech Stack
+```bash
+cd packages/contracts
+forge test                         # unit, fuzz, invariant and audit regression tests
+FOUNDRY_PROFILE=ci forge test      # 5,000 fuzz runs
+forge coverage
+```
 
-| Category | Technology |
-|----------|------------|
-| **Smart Contracts** | Solidity 0.8.20, Foundry, OpenZeppelin, Solady |
-| **Frontend** | Next.js 16, React 19, TypeScript, Tailwind CSS, Framer Motion |
-| **Web3 Integration** | Wagmi, Viem, RainbowKit, TanStack Query |
-| **Backend** | Node.js, Fastify, TypeScript, Drizzle ORM |
-| **Database** | PostgreSQL, Redis |
-| **Testing** | Foundry (contracts), Vitest + RTL (frontend unit), Playwright (E2E) |
-| **Deployment** | Docker Compose (full stack) |
+## Deploy to a testnet
 
----
+1. Create a deployer keystore (the key never touches a file in the repo), then fund it with
+   testnet gas from a faucet:
+   ```bash
+   cast wallet import quicklend-deployer --interactive
+   ```
+2. `cp packages/contracts/.env.example packages/contracts/.env` and set `DEPLOYER_ACCOUNT`,
+   optionally `ETHERSCAN_API_KEY` (one Etherscan V2 key verifies on every chain) and your own RPC URLs.
+3. Simulate, then deploy:
+   ```bash
+   pnpm contracts:deploy base-sepolia --dry-run
+   pnpm contracts:deploy base-sepolia          # or: sepolia | bsc-testnet
+   ```
+   This deploys the pool, the Chainlink oracle (real testnet feeds), test tokens with a public
+   faucet, and seeds initial liquidity. It writes `packages/contracts/deployments/<chainId>.json`
+   and regenerates the typed deployment export. **Commit that file.**
+4. Point the apps at the chain. Addresses and the indexer start block are read from the
+   committed record, so only the chain id is required:
+   - Web (e.g. Vercel, root `apps/web`): `NEXT_PUBLIC_CHAIN_ID=84532`, `NEXT_PUBLIC_API_URL`,
+     `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`
+   - API: `CHAIN_ID=84532`, `RPC_URL`, `DATABASE_URL`, `REDIS_URL`, `CORS_ORIGINS`; then run
+     `pnpm --filter @quicklend/api exec drizzle-kit migrate`
 
-## Risk Parameters
+Per-network risk parameters and Chainlink feeds are in `packages/contracts/deployments/config/*.json`.
+The feed addresses were checked on-chain against live testnet feeds on 2026-12-13. To add a chain,
+add a config there plus RPC/Etherscan entries in `foundry.toml` and the chain in
+`apps/web/src/lib/wagmi.ts` / `apps/api/src/lib/viem.ts`.
 
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| Base Rate | 2% | Minimum borrow rate at 0% utilization |
-| Slope | 10% | Rate increase per unit utilization |
-| Reserve Factor | 10% | Protocol fee on interest earnings |
-| Close Factor | 50% | Maximum debt repayable per liquidation |
-| Max Liquidation Bonus | 20% | Maximum bonus for liquidators |
+Users get test tokens from the **Test tokens** card on the dashboard (`faucet()`: a fixed amount,
+once per day per address). They still need native gas from the network's public faucet.
 
----
+## Protocol
+
+- **Supply:** mints qToken shares. Each share's underlying value grows as borrowers pay interest;
+  10% of interest goes to protocol reserves.
+- **Borrow:** limited by each collateral's LTV (USDC 80%, WETH 75%, WBTC 70% by default). Debt
+  accrues through a global borrow index.
+- **Withdraw, disable collateral, transfer qTokens:** allowed only while the account stays
+  within LTV.
+- **Liquidation:** once the health factor (based on liquidation thresholds) drops below 1, anyone
+  can repay up to 50% of a debt, or 100% below HF 0.95, and receive collateral plus a 5% bonus.
+  Debt left with no collateral behind it is written off against reserves first, then suppliers pro rata.
+- **Interest:** linear model, 2% base + 10% × utilization.
+- **Oracle:** Chainlink, with staleness, sign and optional L2 sequencer checks. Feeds are
+  write-once; swapping the oracle takes a 48h on-chain timelock.
+- **Admin:** `Ownable2Step` owner can list markets, pause, withdraw reserves and rotate the oracle
+  (timelocked). `renounceOwnership` is disabled.
 
 ## Security
 
-- **Reentrancy Protection** — OpenZeppelin's `ReentrancyGuard` on all state-changing functions
-- **Pausable** — Emergency pause mechanism for protocol owner
-- **Health Factor Validation** — Dual threshold system (LTV for new borrows, Liquidation Threshold for positions)
-- **Oracle Price Validation** — All prices validated to be non-zero
-- **Safe Token Transfers** — OpenZeppelin's `SafeERC20` for all token operations
+- [`packages/contracts/SECURITY_AUDIT.md`](packages/contracts/SECURITY_AUDIT.md) has the
+  internal review history. The 2026-12-13 review found no Critical issues and no outside-attacker
+  drain path. Its High/Medium findings (bad-debt write-off, oracle-outage lockout, fee-on-transfer
+  liquidations) are fixed, with regression tests in `packages/contracts/test/audit/`.
+- Invariant tests check solvency (`cash + borrows >= supplied + reserves`), supplier claims and
+  debt-share consistency under random supply, borrow, repay, liquidation, time and price moves.
 
----
+### Before mainnet
 
-## Documentation
+These are acceptable on a testnet and block mainnet:
 
-- **[Development Guide](docs/DEV.md)** — Manual setup, environment variables, testing
-- **[Product Requirements](docs/PRODUCT_REQUIREMENT_DOC.md)** — Functional requirements and core mechanics
-- **[Technical Specification](docs/TECH_SPEC.md)** — Smart contract architecture and data structures
-- **[Design Philosophy](docs/DESIGN_PHILOSOPHY.md)** — UI/UX design principles
-- **[Smart Contract Integration](docs/SMART_CONTRACT_INTEGRATION.md)** — Frontend integration guide
-- **[Security Audit](smart-contract/SECURITY_AUDIT.md)** — Security audit findings
-
----
+1. Put pool and oracle ownership behind a `TimelockController` (≥ 48h) controlled by a multisig.
+   Use `OWNER=<timelock>` at deploy. Market listing is not timelocked inside the contracts, so an
+   EOA owner could list a self-priced asset and drain the pool. There is a test showing the
+   timelock blocks this.
+2. Use a kinked interest-rate model; the linear one caps at 12% APR.
+3. Add supply/borrow caps and a per-market borrow freeze.
+4. Set `sequencerUptimeFeed` on L2s, and use per-feed heartbeats (the testnet configs are loose).
+5. Get an independent third-party audit.
 
 ## License
 
