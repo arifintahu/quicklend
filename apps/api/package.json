@@ -1,0 +1,53 @@
+{
+  "name": "@quicklend/api",
+  "version": "1.0.0",
+  "description": "QuickLend Backend API - Custom indexer and API server",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "defi",
+    "lending",
+    "ethereum",
+    "indexer"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@quicklend/contracts": "workspace:*",
+    "@sinclair/typebox": "^0.34.52",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "ioredis": "^6.1.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@quicklend/contracts",
+  "version": "0.2.0",
+  "private": true,
+  "description": "QuickLend Solidity contracts (Foundry) plus typed ABIs and deployment records for the apps",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "deployments"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "abi": "forge build && node scripts/export-abi.mjs",
+    "test": "forge test",
+    "test:ci": "FOUNDRY_PROFILE=ci forge test",
+    "coverage": "forge coverage --no-match-coverage \"(test|script|mocks)/\"",
+    "lint": "forge fmt --check",
+    "format": "forge fmt",
+    "deploy:local": "node scripts/deploy.mjs local",
+    "deploy:testnet": "node scripts/deploy.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

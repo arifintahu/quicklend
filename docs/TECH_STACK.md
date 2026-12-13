@@ -52,7 +52,7 @@
 ## 6. DevOps & Deployment
 
 * **Containerization:** **Docker Compose** — Full-stack sandbox with 6 services (Anvil, PostgreSQL, Redis, deployer, backend, frontend).
-* **Orchestration:** **Makefile** — `make up`, `make down`, `make e2e`, `make logs`, `make deploy`, `make clean`.
+* **Orchestration:** **Makefile** — `pnpm local`, `make down`, `make e2e`, `make logs`, `make deploy`, `make clean`.
 * **CI/CD:** **GitHub Actions** — Automates linting, testing, and deployment.
 * **Frontend Hosting:** **Vercel** — For production deployment.
 

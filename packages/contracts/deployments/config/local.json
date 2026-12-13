@@ -1,0 +1,24 @@
+{
+  "chainId": 31337,
+  "sequencerUptimeFeed": "0x0000000000000000000000000000000000000000",
+  "assets": [
+    {
+      "symbol": "USDC", "name": "USD Coin", "decimals": 6,
+      "feed": "0x0000000000000000000000000000000000000000", "heartbeat": 86400, "mockPrice": 100000000,
+      "ltv": 800000000000000000, "liqThreshold": 850000000000000000, "liqBonus": 50000000000000000,
+      "faucetAmount": 10000000000, "seedSupply": 0
+    },
+    {
+      "symbol": "WETH", "name": "Wrapped Ether", "decimals": 18,
+      "feed": "0x0000000000000000000000000000000000000000", "heartbeat": 3600, "mockPrice": 250000000000,
+      "ltv": 750000000000000000, "liqThreshold": 800000000000000000, "liqBonus": 50000000000000000,
+      "faucetAmount": 5000000000000000000, "seedSupply": 0
+    },
+    {
+      "symbol": "WBTC", "name": "Wrapped Bitcoin", "decimals": 8,
+      "feed": "0x0000000000000000000000000000000000000000", "heartbeat": 3600, "mockPrice": 4500000000000,
+      "ltv": 700000000000000000, "liqThreshold": 750000000000000000, "liqBonus": 50000000000000000,
+      "faucetAmount": 25000000, "seedSupply": 0
+    }
+  ]
+}

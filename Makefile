@@ -1,31 +1,26 @@
-.PHONY: up down logs deploy clean e2e test test-contracts test-backend
+# Thin wrappers around the pnpm scripts (see package.json).
+.PHONY: up down logs e2e test lint build deploy-testnet
 
 up:
-	docker compose up -d --build
+	pnpm local
 
 down:
-	docker compose down -v
+	pnpm local:down
 
 logs:
-	docker compose logs -f
-
-deploy:
-	docker compose up deployer --build --force-recreate
+	pnpm local:logs
 
 e2e:
-	docker compose --profile e2e up --build --exit-code-from e2e e2e
+	pnpm local:e2e
 
-clean:
-	docker compose --profile e2e down -v --rmi local
+test:
+	pnpm test
 
-test-contracts:
-	cd smart-contract && forge test
+lint:
+	pnpm lint
 
-test-backend:
-	@if [ -f backend/package.json ] && node -e "process.exit(require('./backend/package.json').scripts.test ? 0 : 1)" 2>/dev/null; then \
-		cd backend && npm run test; \
-	else \
-		echo "backend: no test script configured (skipping)"; \
-	fi
+build:
+	pnpm build
 
-test: test-contracts test-backend
+deploy-testnet:
+	pnpm contracts:deploy $(NETWORK)
