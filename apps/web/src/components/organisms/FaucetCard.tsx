@@ -40,7 +40,7 @@ export function FaucetCard({ markets }: FaucetCardProps) {
                     )}
                 </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2 max-md:[&>*]:flex-1 md:flex-wrap">
                 {markets.map((m) => (
                     <button
                         type="button"

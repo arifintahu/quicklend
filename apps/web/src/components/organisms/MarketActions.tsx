@@ -1,8 +1,12 @@
+'use client';
+
 import React from 'react';
+import Link from 'next/link';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
 import type { ActionType } from '@/components/organisms/ActionCard';
 import { MarketsTable } from '@/components/organisms/MarketsTable';
 import type { ViewMode } from '@/contexts/SettingsContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import type { MarketData } from '@/hooks/useMarkets';
 import { formatPercentage } from '@/lib/utils';
 
@@ -22,8 +26,91 @@ const AssetCell: React.FC<{ symbol: string }> = ({ symbol }) => (
 );
 
 /** Starting points: guided Earn and Borrow cards in Simple mode, the full markets table in Pro. */
+/** Phones: one card per goal, a row per asset. */
+const PhoneGoal: React.FC<{
+    tone: 'earn' | 'owe';
+    kicker: string;
+    lead: string;
+    rest: string;
+    markets: MarketData[];
+    rate: (m: MarketData) => number;
+    action: ActionType;
+    onAction: MarketActionsProps['onAction'];
+}> = ({ tone, kicker, lead, rest, markets, rate, action, onAction }) => (
+    <div className="ledger-card flex flex-col gap-2 px-3.5 pt-3.5">
+        <span className={`font-display text-xs font-semibold uppercase tracking-wide ${tone === 'earn' ? 'text-earn' : 'text-owe'}`}>{kicker}</span>
+        <p className="text-[15px]">
+            <strong>{lead}</strong> <span className="text-ink-muted">{rest}</span>
+        </p>
+        <ul>
+            {markets.map((m) => (
+                <li key={m.symbol} className="flex items-center gap-2.5 border-t border-line py-2.5">
+                    <TokenIcon symbol={m.symbol} size="sm" />
+                    <strong className="flex-1">{m.symbol}</strong>
+                    <span className={`font-data text-sm ${tone === 'earn' ? 'text-earn' : 'text-owe'}`}>{formatPercentage(rate(m))} APY</span>
+                    <button
+                        type="button"
+                        className={`btn-ledger px-3.5 ${action === 'supply' ? 'btn-ledger-primary' : ''}`}
+                        aria-label={`${action === 'supply' ? 'Supply' : 'Borrow'} ${m.symbol}`}
+                        onClick={() => onAction(m, action)}
+                    >
+                        {action === 'supply' ? 'Supply' : 'Borrow'}
+                    </button>
+                </li>
+            ))}
+        </ul>
+    </div>
+);
+
 export const MarketActions: React.FC<MarketActionsProps> = ({ mode, markets, onAction }) => {
+    const isMobile = useIsMobile();
     if (markets.length === 0) return null;
+
+    if (isMobile && mode === 'pro') {
+        return (
+            <section aria-labelledby="markets-title" className="flex flex-col gap-2.5">
+                <div className="flex items-baseline justify-between">
+                    <h2 id="markets-title" className="font-display text-[19px] font-semibold">
+                        Markets
+                    </h2>
+                    <Link href="/markets" className="text-sm font-semibold text-earn underline-offset-2 hover:underline">
+                        All markets
+                    </Link>
+                </div>
+                <MarketsTable mode="pro" markets={markets} onAction={onAction} />
+            </section>
+        );
+    }
+
+    if (isMobile) {
+        return (
+            <section aria-labelledby="actions-title" className="flex flex-col gap-2.5">
+                <h2 id="actions-title" className="font-display text-[19px] font-semibold">
+                    What would you like to do?
+                </h2>
+                <PhoneGoal
+                    tone="earn"
+                    kicker="Earn"
+                    lead="Supply and earn interest."
+                    rest="With no loan, you can withdraw any time."
+                    markets={markets}
+                    rate={(m) => m.supplyAPY}
+                    action="supply"
+                    onAction={onAction}
+                />
+                <PhoneGoal
+                    tone="owe"
+                    kicker="Borrow"
+                    lead="Borrow against your supply."
+                    rest="See how it moves your runway before you sign."
+                    markets={markets}
+                    rate={(m) => m.borrowAPY}
+                    action="borrow"
+                    onAction={onAction}
+                />
+            </section>
+        );
+    }
 
     if (mode === 'pro') {
         return (

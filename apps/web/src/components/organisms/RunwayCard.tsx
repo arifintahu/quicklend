@@ -223,7 +223,7 @@ export const RunwayCard: React.FC<RunwayCardProps> = ({
     }
 
     return (
-        <section aria-labelledby="runway-title" className="ledger-card flex min-w-0 flex-col gap-5 p-6 md:p-7">
+        <section aria-labelledby="runway-title" className="ledger-card flex min-w-0 flex-col gap-4 p-[18px] md:gap-5 md:p-7">
             {body}
             {mode === 'pro' && isConnected && hasSupply && !isLoading && (
                 <dl className="grid grid-cols-2 gap-4 border-t border-line pt-4 md:grid-cols-4">

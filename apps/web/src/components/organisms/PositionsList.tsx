@@ -1,7 +1,10 @@
+'use client';
+
 import React from 'react';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
 import type { ActionType } from '@/components/organisms/ActionCard';
 import type { ViewMode } from '@/contexts/SettingsContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import type { MarketData } from '@/hooks/useMarkets';
 import type { UserPosition } from '@/hooks/useUserPositions';
 import { formatAmount, formatCurrency, formatPercentage, formatUsdValue } from '@/lib/utils';
@@ -23,6 +26,7 @@ const usdTotal = (rows: Row[], amount: (p: UserPosition) => number) =>
 
 /** The account's supplies and borrows: plain rows in Simple mode, tables in Pro. */
 export const PositionsList: React.FC<PositionsListProps> = ({ mode, positions, markets, onAction }) => {
+    const isMobile = useIsMobile();
     const withMarket = positions
         .map((position) => ({ position, market: markets.find((m) => m.symbol === position.symbol) }))
         .filter((r): r is Row => r.market !== undefined);
@@ -30,6 +34,62 @@ export const PositionsList: React.FC<PositionsListProps> = ({ mode, positions, m
     const borrows = withMarket.filter((r) => r.position.borrowedAmount > 0);
 
     if (supplies.length === 0 && borrows.length === 0) return null;
+
+    if (isMobile) {
+        // Phones: one short list; Portfolio has the full controls.
+        const row = (key: string, market: MarketData, amount: number, detail: React.ReactNode, action: ActionType, label: string) => (
+            <li key={key} aria-label={`${market.symbol} ${action === 'repay' ? 'borrowed' : 'supplied'}`} className="flex items-center gap-2.5 border-t border-line py-3">
+                <TokenIcon symbol={market.symbol} size="sm" />
+                <div className="min-w-0 flex-1">
+                    <strong>{market.symbol}</strong>
+                    <div className="text-[13px]">{detail}</div>
+                </div>
+                <div className="text-right font-data tabular-nums">
+                    {formatAmount(amount)}
+                    <div className="text-xs text-ink-muted">{formatUsdValue(amount, market)}</div>
+                </div>
+                <button type="button" className="btn-ledger shrink-0 px-3.5" onClick={() => onAction(market, action)}>
+                    {label}
+                </button>
+            </li>
+        );
+        return (
+            <section aria-labelledby="positions-title" className="ledger-card px-3.5 pb-0.5 pt-3.5">
+                <h2 id="positions-title" className="mb-1.5 font-display text-[17px] font-semibold">
+                    Your positions
+                </h2>
+                <ul>
+                    {supplies.map(({ position, market }) =>
+                        row(
+                            `s-${market.symbol}`,
+                            market,
+                            position.suppliedAmount,
+                            <>
+                                <span className="text-earn">
+                                    Earning <span className="font-data">{formatPercentage(market.supplyAPY)}</span>
+                                </span>
+                                {position.isCollateral && <span className="text-ink-muted"> · collateral</span>}
+                            </>,
+                            'withdraw',
+                            'Withdraw'
+                        )
+                    )}
+                    {borrows.map(({ position, market }) =>
+                        row(
+                            `b-${market.symbol}`,
+                            market,
+                            position.borrowedAmount,
+                            <span className="text-owe">
+                                Paying <span className="font-data">{formatPercentage(market.borrowAPY)}</span>
+                            </span>,
+                            'repay',
+                            'Repay'
+                        )
+                    )}
+                </ul>
+            </section>
+        );
+    }
 
     if (mode === 'simple') {
         return (

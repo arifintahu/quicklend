@@ -9,7 +9,7 @@ interface PageShellProps {
     title: string;
     /** One line under the title; omit to show the title to screen readers only. */
     description?: string;
-    /** Shorter line for phones, where the title shares its row with the Simple/Pro switch. */
+    /** Shorter line for phones, where the title shares its row with the Simple/Pro switch. Alone, it shows the title on phones only. */
     shortDescription?: string;
     /** Controls beside the title, e.g. search or export; on phones they go under it. */
     actions?: React.ReactNode;
@@ -30,7 +30,7 @@ export const PageShell: React.FC<PageShellProps> = ({ title, description, shortD
         heading = (
             <>
                 <div className="flex items-end justify-between gap-3">
-                    {description ? (
+                    {description || shortDescription ? (
                         <div className="min-w-0">
                             <h1 className="font-display text-[26px] font-semibold leading-tight">{title}</h1>
                             <p className="mt-1 text-sm text-ink-muted">{shortDescription ?? description}</p>
