@@ -86,18 +86,24 @@ pnpm local
 ```
 
 `pnpm local` starts a local chain (Anvil), deploys the contracts, seeds demo positions, then
-starts PostgreSQL, Redis, the API, the web app and the landing page, and waits until they answer:
+starts PostgreSQL, Redis, the API, the web app, the landing page and a block explorer, and waits
+until they answer:
 
 | Service | URL |
 |---|---|
 | Web app | http://localhost:3000 |
 | API (Swagger at `/docs`) | http://localhost:3001 |
 | Landing page | http://localhost:3002 |
+| Block explorer ([Xylem](https://github.com/arifintahu/xylem)) | http://localhost:3003 |
 | Local chain RPC | http://localhost:8545 (chain id 31337) |
 
 In your wallet, add that network and import Anvil's first test account
 (`0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`, whose key is Anvil's public test key). Never send
 real funds to it. Stop with `pnpm local:down`; `pnpm local:e2e` runs the browser tests.
+
+The explorer reads the chain straight from your browser and names QuickLend's contracts from the
+deployer's build output, so a transaction shows its decoded call, events and revert reason. The web
+app's History page and wallet menu link to it.
 
 ## Deploy to a testnet
 
