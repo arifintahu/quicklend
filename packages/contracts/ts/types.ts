@@ -9,6 +9,7 @@ export interface Deployment {
   lendingPool: Address;
   uiPoolDataProvider: Address;
   priceOracle: Address;
-  interestRateModel: Address;
+  /** Kinked rate model per market, keyed by token symbol. */
+  interestRateModels: Record<string, Address>;
   tokens: Record<string, Address>;
 }

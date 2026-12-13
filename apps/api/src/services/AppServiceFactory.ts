@@ -10,7 +10,7 @@ import { UsersService } from './UsersService.js';
 import { AnalyticsService } from './AnalyticsService.js';
 import { publicClient } from '../lib/viem.js';
 import { cacheGet, cacheSet } from '../lib/redis.js';
-import { UI_POOL_DATA_PROVIDER_ABI } from '../indexer/abi.js';
+import { LENDING_POOL_ABI, UI_POOL_DATA_PROVIDER_ABI } from '../indexer/abi.js';
 import { config } from '../config/index.js';
 
 /**
@@ -41,7 +41,18 @@ export class AppServiceFactory implements IServiceFactory {
     }
 
     createUsersService(): IUsersService {
-        return new UsersService(this.repositoryFactory.createUserRepository());
+        return new UsersService(
+            this.repositoryFactory.createUserRepository(),
+            publicClient,
+            { get: cacheGet, set: cacheSet },
+            {
+                lendingPoolAddress: config.lendingPoolAddress,
+                uiDataProviderAddress: config.uiDataProviderAddress,
+                uiDataProviderAbi: UI_POOL_DATA_PROVIDER_ABI,
+                lendingPoolAbi: LENDING_POOL_ABI,
+                cacheTtl: 10,
+            }
+        );
     }
 
     createAnalyticsService(): IAnalyticsService {

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Sidebar } from '@/components/organisms/Sidebar';
+import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
 import { Navbar } from '@/components/organisms/Navbar';
 import { MarketsTable } from '@/components/organisms/MarketsTable';
 import { ActionCard } from '@/components/organisms/ActionCard';
@@ -26,6 +27,7 @@ export default function MarketsPage() {
     calculateProjectedHF,
     calculateProjectedLiquidationPrice,
     getMaxAmount,
+    getBlockedReason,
   } = useActionModal(markets, userPositions);
 
   // Market Stats
@@ -43,6 +45,8 @@ export default function MarketsPage() {
       <Sidebar />
       <main className="flex-1 md:ml-64 p-6 md:p-12 overflow-y-auto">
         <Navbar />
+
+        <PriceFeedWarning markets={markets} />
 
         {/* Market Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
@@ -137,6 +141,7 @@ export default function MarketsPage() {
           calculateProjectedHealthFactor={(amount, action) => calculateProjectedHF(amount, action, selectedAsset.asset)}
           currentLiquidationPrice={healthData.liquidationPrice}
           calculateProjectedLiquidationPrice={(amount, action) => calculateProjectedLiquidationPrice(amount, action, selectedAsset.asset)}
+          getBlockedReason={getBlockedReason}
         />
       )}
     </>

@@ -86,6 +86,40 @@ export const lendingPoolAbi = [
   },
   {
     "type": "function",
+    "name": "accruedMarketState",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "totalSupplied",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "totalBorrowed",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "borrowIndex",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "reserves",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "balanceOfUnderlying",
     "inputs": [
       {
@@ -294,6 +328,35 @@ export const lendingPoolAbi = [
   },
   {
     "type": "function",
+    "name": "marketConfig",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "supplyCap",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "borrowCap",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "borrowFrozen",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "marketList",
     "inputs": [
       {
@@ -491,6 +554,47 @@ export const lendingPoolAbi = [
       },
       {
         "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setBorrowFrozen",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "frozen",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMarketCaps",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "supplyCap",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "borrowCap",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -739,6 +843,25 @@ export const lendingPoolAbi = [
   },
   {
     "type": "event",
+    "name": "BorrowFrozenUpdated",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "frozen",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Liquidate",
     "inputs": [
       {
@@ -776,6 +899,31 @@ export const lendingPoolAbi = [
         "type": "address",
         "indexed": false,
         "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MarketCapsUpdated",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "supplyCap",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "borrowCap",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -1051,6 +1199,16 @@ export const lendingPoolAbi = [
   },
   {
     "type": "error",
+    "name": "BorrowCapExceeded",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BorrowIsFrozen",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "CallerNotQToken",
     "inputs": []
   },
@@ -1194,6 +1352,11 @@ export const lendingPoolAbi = [
   },
   {
     "type": "error",
+    "name": "SupplyCapExceeded",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "TransferFailed",
     "inputs": []
   },
@@ -1275,6 +1438,21 @@ export const uiPoolDataProviderAbi = [
             "name": "priceUsd",
             "type": "uint256",
             "internalType": "uint256"
+          },
+          {
+            "name": "supplyCap",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "borrowCap",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "borrowFrozen",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }
@@ -2144,8 +2322,65 @@ export const priceOracleAbi = [
 
 export const interestRateModelAbi = [
   {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "baseRate",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "slope1",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "slope2",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "optimalUtilization",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "reserveFactor",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
     "type": "function",
     "name": "BASE_RATE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_BORROW_RATE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "OPTIMAL_UTILIZATION",
     "inputs": [],
     "outputs": [
       {
@@ -2184,6 +2419,19 @@ export const interestRateModelAbi = [
   },
   {
     "type": "function",
+    "name": "SLOPE_2",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "getBorrowRate",
     "inputs": [
       {
@@ -2199,7 +2447,7 @@ export const interestRateModelAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -2228,7 +2476,7 @@ export const interestRateModelAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -2252,7 +2500,7 @@ export const interestRateModelAbi = [
         "internalType": "uint256"
       }
     ],
-    "stateMutability": "pure"
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -2277,6 +2525,21 @@ export const interestRateModelAbi = [
       }
     ],
     "stateMutability": "pure"
+  },
+  {
+    "type": "error",
+    "name": "InvalidOptimalUtilization",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidReserveFactor",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "RateTooHigh",
+    "inputs": []
   }
 ] as const;
 

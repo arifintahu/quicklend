@@ -15,6 +15,12 @@ const MOCK_MARKET: FormattedMarket = {
     totalBorrowed: '500',
     availableLiquidity: '500',
     priceUsd: '1',
+    supplyAPR: '0.0488',
+    borrowAPR: '0.0953',
+    priceAvailable: true,
+    supplyCap: null,
+    borrowCap: null,
+    borrowFrozen: false,
 };
 
 function makeMarketsService(overrides: Partial<IMarketsService> = {}): IMarketsService {

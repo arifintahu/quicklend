@@ -23,7 +23,7 @@ contract AuditFeeOnTransferLiquidationTest is Test {
     address liquidator = makeAddr("liquidator");
 
     function setUp() public {
-        InterestRateModel irm = new InterestRateModel();
+        InterestRateModel irm = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         oracle = new MockPriceOracle();
         pool = new LendingPool(address(oracle));
         usdc = new MockERC20("USD Coin", "USDC", 18, 0);

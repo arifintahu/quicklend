@@ -15,7 +15,10 @@ interface IUiPoolDataProvider {
         uint256 totalSupplied;
         uint256 totalBorrowed;
         uint256 availableLiquidity;
-        uint256 priceUsd;
+        uint256 priceUsd; // 0 when the feed cannot be read (stale, down): show "price unavailable"
+        uint256 supplyCap; // underlying units, 0 = no cap
+        uint256 borrowCap; // underlying units, 0 = no cap
+        bool borrowFrozen;
     }
 
     struct UserPositionData {

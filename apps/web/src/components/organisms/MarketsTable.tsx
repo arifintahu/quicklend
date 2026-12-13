@@ -1,6 +1,6 @@
 import React from 'react';
 import { MarketData } from '@/hooks/useMarkets';
-import { formatCurrency, formatPercentage, cn } from '@/lib/utils';
+import { formatPercentage, cn, formatUsdValue } from '@/lib/utils';
 import { GlassCard } from '@/components/atoms/GlassCard';
 import { TickerNumber } from '@/components/atoms/TickerNumber';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
@@ -50,8 +50,6 @@ export const MarketsTable: React.FC<MarketsTableProps> = ({ markets, onSelectAss
               </tr>
             )}
             {markets.map((market) => {
-              const totalSuppliedUSD = market.totalSupplied * market.price;
-              const totalBorrowedUSD = market.totalBorrowed * market.price;
               const utilization = market.totalSupplied > 0
                 ? Math.min(market.totalBorrowed / market.totalSupplied, 1)
                 : 0;
@@ -73,7 +71,7 @@ export const MarketsTable: React.FC<MarketsTableProps> = ({ markets, onSelectAss
 
                   <td className="p-5 text-right">
                     <div className="font-mono text-white">
-                      <TickerNumber value={formatCurrency(totalSuppliedUSD)} />
+                      <TickerNumber value={formatUsdValue(market.totalSupplied, market)} />
                     </div>
                     <div className="text-xs text-gray-500 font-mono">
                       {market.totalSupplied.toLocaleString(undefined, { maximumFractionDigits: 4 })} {market.symbol}
@@ -88,7 +86,7 @@ export const MarketsTable: React.FC<MarketsTableProps> = ({ markets, onSelectAss
 
                   <td className="p-5 text-right">
                     <div className="font-mono text-white">
-                      <TickerNumber value={formatCurrency(totalBorrowedUSD)} />
+                      <TickerNumber value={formatUsdValue(market.totalBorrowed, market)} />
                     </div>
                     <div className="text-xs text-gray-500 font-mono">
                       {market.totalBorrowed.toLocaleString(undefined, { maximumFractionDigits: 4 })} {market.symbol}

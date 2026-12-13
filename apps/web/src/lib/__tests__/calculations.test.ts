@@ -17,6 +17,10 @@ const mockMarkets: MarketData[] = [
         totalBorrowed: 500_000,
         availableLiquidity: 500_000,
         price: 1,
+        priceAvailable: true,
+        supplyCap: null,
+        borrowCap: null,
+        borrowFrozen: false,
     },
     {
         asset: '0x2222222222222222222222222222222222222222',
@@ -30,6 +34,10 @@ const mockMarkets: MarketData[] = [
         totalBorrowed: 5_000,
         availableLiquidity: 5_000,
         price: 2500,
+        priceAvailable: true,
+        supplyCap: null,
+        borrowCap: null,
+        borrowFrozen: false,
     },
     {
         asset: '0x3333333333333333333333333333333333333333',
@@ -43,6 +51,10 @@ const mockMarkets: MarketData[] = [
         totalBorrowed: 40,
         availableLiquidity: 60,
         price: 45_000,
+        priceAvailable: true,
+        supplyCap: null,
+        borrowCap: null,
+        borrowFrozen: false,
     },
 ];
 

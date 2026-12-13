@@ -7,7 +7,8 @@ export interface UserPositionDTO {
 }
 
 export interface HealthFactorDTO {
-    healthFactor: number;
+    /** null when the account has no debt (health factor is unbounded). */
+    healthFactor: number | null;
     status: 'safe' | 'warning' | 'danger' | 'unknown';
 }
 

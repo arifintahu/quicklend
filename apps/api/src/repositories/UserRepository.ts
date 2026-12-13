@@ -1,25 +1,13 @@
 import { db, schema } from '../db/index.js';
 import { eq, and } from 'drizzle-orm';
 import type { IUserRepository, PositionUpdate } from './interfaces/IUserRepository.js';
-import type { UserPosition, Event } from '../db/schema.js';
+import type { Event } from '../db/schema.js';
 
 export class UserRepository implements IUserRepository {
-    async findPositionsByAddress(address: string): Promise<UserPosition[]> {
-        return db.query.userPositions.findMany({
-            where: eq(schema.userPositions.userAddress, address.toLowerCase()),
-        });
-    }
-
-    async findFirstPositionByAddress(address: string): Promise<UserPosition | undefined> {
-        return db.query.userPositions.findFirst({
-            where: eq(schema.userPositions.userAddress, address.toLowerCase()),
-        });
-    }
-
     async findEventsByAddress(address: string, limit: number, offset: number): Promise<Event[]> {
         return db.query.events.findMany({
             where: eq(schema.events.userAddress, address.toLowerCase()),
-            orderBy: (events, { desc }) => [desc(events.blockNumber)],
+            orderBy: (events, { desc }) => [desc(events.blockNumber), desc(events.logIndex), desc(events.id)],
             limit,
             offset,
         });

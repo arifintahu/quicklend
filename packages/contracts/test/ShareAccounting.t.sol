@@ -13,6 +13,7 @@ import { MockPriceOracle } from "../src/mocks/MockPriceOracle.sol";
 import { MockERC20 } from "../src/mocks/MockERC20.sol";
 import { qToken } from "../src/tokens/qToken.sol";
 import { ILendingPool } from "../src/interfaces/ILendingPool.sol";
+import { UiPoolDataProvider } from "../src/periphery/UiPoolDataProvider.sol";
 
 /// @dev Token whose transferFrom calls back into an attacker hook (ERC777-style).
 contract HookToken is ERC20 {
@@ -61,7 +62,7 @@ contract ShareAccountingTest is Test {
     address treasury = makeAddr("treasury");
 
     function setUp() public {
-        irModel = new InterestRateModel();
+        irModel = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         oracle = new MockPriceOracle();
         pool = new LendingPool(address(oracle));
 
@@ -358,5 +359,58 @@ contract ShareAccountingTest is Test {
         pool.withdraw(address(usdc), type(uint256).max);
         vm.stopPrank();
         assertLe(usdc.balanceOf(carol), before, "round trip must not create value");
+    }
+
+    // ==================== Accrued views ====================
+
+    /// Views must include interest up to now even if nobody has touched the market since.
+    function test_ViewsProjectInterestWithoutInteraction() public {
+        vm.prank(alice);
+        pool.supply(address(usdc), 100_000e6);
+        vm.startPrank(bob);
+        pool.supply(address(weth), 100e18);
+        pool.borrow(address(usdc), 50_000e6);
+        vm.stopPrank();
+
+        uint256 debtBefore = pool.borrowBalance(address(usdc), bob);
+        uint256 supplyBefore = pool.balanceOfUnderlying(address(usdc), alice);
+        uint256 hfBefore = pool.getUserHealthFactor(bob);
+
+        vm.warp(block.timestamp + 180 days); // no transactions in between
+
+        uint256 debtView = pool.borrowBalance(address(usdc), bob);
+        uint256 supplyView = pool.balanceOfUnderlying(address(usdc), alice);
+        assertGt(debtView, debtBefore);
+        assertGt(supplyView, supplyBefore);
+        assertLt(pool.getUserHealthFactor(bob), hfBefore);
+
+        // The projection matches what a transaction then settles.
+        vm.prank(alice);
+        pool.supply(address(usdc), 1e6); // accrues the market
+        assertEq(pool.borrowBalance(address(usdc), bob), debtView);
+        (uint256 totalSupplied,,,) = pool.accruedMarketState(address(usdc));
+        (,,,,,, uint256 storedSupplied,,,) = pool.markets(address(usdc));
+        assertEq(totalSupplied, storedSupplied);
+    }
+
+    /// Views must not revert when evaluated at a timestamp before the market's last update.
+    function test_ViewsDoNotRevertWhenClockIsBehindLastUpdate() public {
+        vm.prank(alice);
+        pool.supply(address(usdc), 100_000e6);
+        vm.startPrank(bob);
+        pool.supply(address(weth), 100e18);
+        pool.borrow(address(usdc), 50_000e6);
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 30 days);
+        vm.prank(alice);
+        pool.supply(address(usdc), 1e6); // lastUpdateTimestamp = now
+        uint256 debt = pool.borrowBalance(address(usdc), bob);
+
+        vm.warp(block.timestamp - 1 days); // clock behind the last update
+        assertEq(pool.borrowBalance(address(usdc), bob), debt);
+        pool.balanceOfUnderlying(address(usdc), alice);
+        pool.getUserHealthFactor(bob);
+        new UiPoolDataProvider().getMarketData(pool);
     }
 }

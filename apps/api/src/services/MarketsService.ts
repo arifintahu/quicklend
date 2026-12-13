@@ -13,7 +13,13 @@ interface RawMarket {
     totalBorrowed: bigint;
     availableLiquidity: bigint;
     priceUsd: bigint;
+    supplyCap: bigint;
+    borrowCap: bigint;
+    borrowFrozen: boolean;
 }
+
+/** Contracts quote simple annual rates compounded on every interaction: APY = e^APR - 1. */
+const aprToApy = (rateWad: bigint): string => Math.expm1(Number(formatUnits(rateWad, 18))).toString();
 
 export interface IBlockchainClient {
     readContract(params: {
@@ -76,12 +82,18 @@ export class MarketsService implements IMarketsService {
             decimals: m.decimals,
             ltv: formatUnits(m.ltv, 18),
             liqThreshold: formatUnits(m.liqThreshold, 18),
-            supplyAPY: formatUnits(m.supplyRate, 18),
-            borrowAPY: formatUnits(m.borrowRate, 18),
+            supplyAPY: aprToApy(m.supplyRate),
+            borrowAPY: aprToApy(m.borrowRate),
+            supplyAPR: formatUnits(m.supplyRate, 18),
+            borrowAPR: formatUnits(m.borrowRate, 18),
             totalSupplied: formatUnits(m.totalSupplied, m.decimals),
             totalBorrowed: formatUnits(m.totalBorrowed, m.decimals),
             availableLiquidity: formatUnits(m.availableLiquidity, m.decimals),
             priceUsd: formatUnits(m.priceUsd, 18),
+            priceAvailable: m.priceUsd > 0n,
+            supplyCap: m.supplyCap > 0n ? formatUnits(m.supplyCap, m.decimals) : null,
+            borrowCap: m.borrowCap > 0n ? formatUnits(m.borrowCap, m.decimals) : null,
+            borrowFrozen: m.borrowFrozen,
         }));
     }
 }

@@ -15,6 +15,10 @@ const market = (symbol: string, price: number, ltv: number): MarketData => ({
     totalBorrowed: 0,
     availableLiquidity: 0,
     price,
+    priceAvailable: true,
+    supplyCap: null,
+    borrowCap: null,
+    borrowFrozen: false,
 });
 const usdc = market('USDC', 1, 0.8);
 const weth = market('WETH', 2000, 0.75);

@@ -136,7 +136,7 @@ contract LendingPoolInvariantTest is Test {
     MockERC20[] tokens;
 
     function setUp() public {
-        InterestRateModel irm = new InterestRateModel();
+        InterestRateModel irm = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         oracle = new MockPriceOracle();
         pool = new LendingPool(address(oracle));
 
@@ -177,7 +177,8 @@ contract LendingPoolInvariantTest is Test {
     function invariant_SupplierClaimsCovered() public view {
         for (uint256 i = 0; i < tokens.length; i++) {
             address asset = address(tokens[i]);
-            (,,,,,, uint256 totalSupplied,,,) = pool.markets(asset);
+            // Balances project interest to now, so compare with the projected total.
+            (uint256 totalSupplied,,,) = pool.accruedMarketState(asset);
             uint256 sum;
             for (uint256 a = 0; a < handler.actorCount(); a++) {
                 sum += pool.balanceOfUnderlying(asset, handler.actors(a));

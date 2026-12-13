@@ -21,10 +21,10 @@ QuickLend's smart contract architecture consists of:
 | Contract | Purpose |
 |----------|---------|
 | **LendingPool** | Main entry point for all user interactions (supply, borrow, withdraw, repay, liquidate) |
-| **qToken** | Yield-bearing ERC20 tokens representing user deposits |
-| **InterestRateModel** | Calculates borrow/supply rates based on utilization |
-| **UiPoolDataProvider** | Read-only helper for batched data fetching |
-| **MockPriceOracle** | Provides asset price feeds (pluggable for Chainlink in production) |
+| **qToken** | Share token per market; each share's underlying value grows as interest accrues |
+| **InterestRateModel** | Kinked borrow/supply rate curve; one instance per market |
+| **UiPoolDataProvider** | Read-only helper for batched data fetching (tolerates a failing price feed) |
+| **ChainlinkPriceOracle** | USD prices from Chainlink feeds with staleness, sign and sequencer checks |
 
 ```mermaid
 graph TD
@@ -65,35 +65,17 @@ graph TD
 
 ## Contract Addresses
 
-### Docker Sandbox (Anvil)
+Addresses come from `@quicklend/contracts`, never from hand-copied files:
 
-When using `pnpm local`, the deploy script (`packages/contracts/script/Deploy.s.sol + SeedLocal.s.sol`) automatically extracts addresses and writes them to env files:
-
-- `/artifacts/frontend.env` — loaded by the frontend container
-- `/artifacts/backend.env` — loaded by the backend container
-
-### Manual Development
-
-After deploying contracts locally, addresses are in `packages/contracts/broadcast/Deploy.s.sol/31337/run-latest.json`. Copy them to env files:
-
-```bash
-# apps/web/.env.local
-NEXT_PUBLIC_LENDING_POOL_ADDRESS=0x...
-NEXT_PUBLIC_UI_DATA_PROVIDER_ADDRESS=0x...
-NEXT_PUBLIC_PRICE_ORACLE_ADDRESS=0x...
-NEXT_PUBLIC_USDC_ADDRESS=0x...
-NEXT_PUBLIC_WETH_ADDRESS=0x...
-NEXT_PUBLIC_WBTC_ADDRESS=0x...
-NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=your_project_id
-NEXT_PUBLIC_API_URL=http://localhost:3001
-
-# apps/api/.env
-LENDING_POOL_ADDRESS=0x...
-UI_DATA_PROVIDER_ADDRESS=0x...
-USDC_ADDRESS=0x...
-WETH_ADDRESS=0x...
-WBTC_ADDRESS=0x...
-```
+- **Testnets:** `pnpm contracts:deploy <network>` writes `packages/contracts/deployments/<chainId>.json`
+  (committed) and regenerates the typed export. The apps look up the record for their chain id,
+  so `NEXT_PUBLIC_CHAIN_ID` / `CHAIN_ID` is all they need.
+- **Local stack (`pnpm local`):** the deployer container runs `script/Deploy.s.sol` and
+  `script/SeedLocal.s.sol`, and writes `deployments/31337.env`; the API and web containers load it
+  at startup.
+- **Overrides:** `NEXT_PUBLIC_LENDING_POOL_ADDRESS` / `NEXT_PUBLIC_UI_DATA_PROVIDER_ADDRESS`
+  (web) and `LENDING_POOL_ADDRESS` / `UI_DATA_PROVIDER_ADDRESS` (API) take precedence when set,
+  which is how you run the apps outside Docker against a local chain.
 
 ---
 
@@ -110,38 +92,23 @@ WBTC_ADDRESS=0x...
 
 ### Wagmi Configuration
 
-The wagmi config uses RainbowKit's `getDefaultConfig` helper (`lib/wagmi.ts`):
-
-```typescript
-import { getDefaultConfig } from '@rainbow-me/rainbowkit';
-import { mainnet, sepolia, anvil } from 'wagmi/chains';
-
-const localAnvil = {
-  ...anvil,
-  id: 31337,
-  name: 'Anvil',
-  rpcUrls: {
-    default: { http: ['http://127.0.0.1:8545'] },
-  },
-};
-
-export const wagmiConfig = getDefaultConfig({
-  appName: 'QuickLend',
-  projectId: process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || '...',
-  chains: [localAnvil, sepolia, mainnet],
-  ssr: true,
-});
-```
+`lib/wagmi.ts` configures exactly one chain, picked by `NEXT_PUBLIC_CHAIN_ID` (Anvil, Base
+Sepolia, Sepolia or BSC testnet), with optional RPC, name and explorer overrides. RainbowKit
+prompts wallets on another network to switch, and every write passes `chainId: CHAIN_ID`, so a
+transaction can never be sent to the wrong chain.
 
 ### Contract ABIs & Addresses
 
-Defined inline in `lib/contracts.ts` (no ABI file imports). Exports:
+`lib/contracts.ts` re-exports the generated ABIs from `@quicklend/contracts` (regenerate with
+`pnpm --filter @quicklend/contracts abi` after a contract interface changes):
 
-- `LENDING_POOL_ABI` — View + write functions (supply, borrow, repay, withdraw, liquidate, getUserHealthFactor, etc.)
-- `UI_POOL_DATA_PROVIDER_ABI` — `getMarketData(pool)` and `getUserData(pool, user)`
-- `ERC20_ABI` — approve, allowance, balanceOf, decimals, symbol
-- `contracts` — Object with `lendingPool` and `uiDataProvider` address/abi pairs
-- `getContractAddresses()` — Validated address helper
+- `LENDING_POOL_ABI`, `UI_POOL_DATA_PROVIDER_ABI`
+- `ERC20_ABI`: ERC-20 plus the test tokens' `faucet()`
+- `CHAIN_ID`, `contracts` (address + ABI pairs for the pool and data provider) and
+  `getContractAddresses()`
+
+Full-balance withdraw and repay send `type(uint256).max`, which the pool treats as "everything,
+including interest accrued since the balance was read".
 
 ### Hook Architecture
 
@@ -297,12 +264,15 @@ export function useTransactionHistory(page: number = 1, limit: number = 20) {
 
 ### Client-Side Calculations
 
-`lib/calculations.ts` provides `calculateHealthFactor()` which computes:
+`lib/calculations.ts` (pure, unit tested):
 
-- **Health Factor**: `(Σ collateral * price * liquidationThreshold) / Σ debt`
-- **Net APY**: `(supplyIncome - borrowCost) / equity`
-- **Borrow Power Used**: `totalDebt / maxBorrow`
-- **Liquidation Price**: Price at which the main collateral triggers HF < 1.0
+- `toMarketData()`: converts `getMarketData` output; rates are shown as APY (`e^APR - 1`), and a
+  price of 0 means the feed is unavailable (`priceAvailable: false`, shown as "—")
+- `calculateHealthFactor()`: health factor `(Σ collateral × price × liqThreshold) / Σ debt`, net
+  APY, borrow power used and the main collateral's liquidation price
+- `calculateMaxWithdraw()`: the largest withdrawal that keeps the account within LTV (as the pool checks)
+- `getActionBlockedReason()`: why supply, borrow or withdraw would fail right now (borrow frozen,
+  cap reached, price unavailable), shown in the action dialog
 
 ### API Client
 
@@ -325,32 +295,40 @@ The backend is a Fastify 5 server with an embedded event indexer. It provides RE
 
 | Component | Technology | Purpose |
 |-----------|------------|---------|
-| **Runtime** | Node.js 20 | Server runtime |
+| **Runtime** | Node.js 24 | Server runtime |
 | **Framework** | Fastify 5 | HTTP server with Swagger docs at `/docs` |
-| **Database** | PostgreSQL 16 | Event storage, user positions, market snapshots |
-| **Cache** | Redis 7 | Market API response caching (30s TTL) |
+| **Database** | PostgreSQL 17 | Event storage, market snapshots, liquidation logs |
+| **Cache** | Redis 8 | Markets (30s) and per-user chain reads (10s) |
 | **ORM** | Drizzle ORM | Type-safe SQL queries |
 | **Web3** | Viem | Ethereum client for reading on-chain data |
 | **Validation** | @sinclair/typebox | JSON schema validation on routes |
 
 ### Event Indexer
 
-The indexer (`src/indexer/`) runs as part of the Fastify server process:
+The indexer (`src/indexer/`) runs in the API process:
 
-1. **Startup**: Loads last processed block from `indexerState` table
-2. **Backfill**: Fetches historical events from the chain in batches
-3. **Watch**: Subscribes to new LendingPool events in real-time
-4. **Materialize**: Updates `userPositions` and `liquidationLogs` tables from raw events
-5. **Snapshot**: Takes market data snapshots every 60 seconds via `UiPoolDataProvider`
+1. **Startup**: reads the listed markets and their qToken addresses, and the last processed block
+   from `indexer_state` (or the deployment's `startBlock`)
+2. **Sync loop**: polls every `INDEXER_POLL_INTERVAL_MS`, reading logs of the pool and every qToken
+   up to `head - CONFIRMATIONS`, in 1,000-block batches. One loop handles catch-up and live
+   updates; waiting for confirmations keeps short reorganizations out of the database.
+3. **Idempotent writes**: events are unique on (tx hash, log index, event name); position updates
+   only run for newly inserted events, so re-processing a range cannot double-count.
+4. **Materialize**: `user_positions` (event-derived, principal only; not served as balances) and
+   `liquidation_logs`
+5. **Snapshot**: market data every 60 seconds via `UiPoolDataProvider`
 
-**Indexed Events**: Supply, Withdraw, Borrow, Repay, Liquidate, ReserveUsedAsCollateralEnabled, ReserveUsedAsCollateralDisabled
+**Indexed events**: Supply, Withdraw, Borrow, Repay, Liquidate (collateral and debt asset, debt
+covered, collateral seized, liquidator), BadDebtWrittenOff, ReserveUsedAsCollateralEnabled/Disabled,
+MarketInitialized, and qToken transfers between users (`qTokenTransferOut` / `qTokenTransferIn`,
+amounts in shares).
 
 ### Database Schema
 
 | Table | Purpose |
 |-------|---------|
-| `events` | Raw indexed blockchain events (txHash, blockNumber, eventName, asset, userAddress, amount) |
-| `userPositions` | Materialized supply/borrow positions per user per asset |
+| `events` | Indexed events (txHash, logIndex, blockNumber, eventName, asset, userAddress, amount), unique per log and name |
+| `userPositions` | Event-derived positions (principal only); balances are served from the chain |
 | `marketSnapshots` | Periodic snapshots of on-chain market data (totalSupplied, totalBorrowed, rates, prices) |
 | `liquidationLogs` | Detailed liquidation event records |
 | `notificationPreferences` | User notification settings (reserved for future use) |
@@ -373,8 +351,8 @@ Markets are read directly from `UiPoolDataProvider.getMarketData()` on-chain, ca
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/v1/users/:address/positions` | User positions from indexed data |
-| GET | `/api/v1/users/:address/health` | Health factor from indexed data |
+| GET | `/api/v1/users/:address/positions` | Live balances incl. interest, read from the chain (cached 10s); 502 if the chain read fails |
+| GET | `/api/v1/users/:address/health` | Live health factor (`null` when the account has no debt); 502 if it can't be read |
 | GET | `/api/v1/users/:address/history` | Paginated transaction history (`?page=1&limit=20`) |
 
 #### Analytics
@@ -404,12 +382,18 @@ Markets are read directly from `UiPoolDataProvider.getMarketData()` on-chain, ca
       "decimals": 6,
       "ltv": "0.8",
       "liqThreshold": "0.85",
-      "supplyAPY": "0.02",
-      "borrowAPY": "0.085",
+      "supplyAPY": "0.000177",
+      "borrowAPY": "0.000444",
+      "supplyAPR": "0.000177",
+      "borrowAPR": "0.000444",
       "totalSupplied": "500000",
       "totalBorrowed": "5000",
       "availableLiquidity": "495000",
-      "priceUsd": "1"
+      "priceUsd": "1",
+      "priceAvailable": true,
+      "supplyCap": "50000000",
+      "borrowCap": "40000000",
+      "borrowFrozen": false
     }
   ],
   "timestamp": "2026-02-15T06:45:00.000Z"

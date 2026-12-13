@@ -15,15 +15,17 @@ vi.mock('next/navigation', () => ({
     useSearchParams: () => new URLSearchParams(),
 }));
 
+const MOTION_PROPS = new Set([
+    'initial', 'animate', 'exit', 'transition', 'variants',
+    'whileHover', 'whileTap', 'whileFocus', 'whileInView',
+    'layout', 'layoutId', 'onAnimationComplete',
+]);
+
 // Helper to create a passthrough component for framer-motion
 function createMotionComponent(tag: string) {
     const Component = React.forwardRef(function MotionComponent(props: Record<string, unknown>, ref: unknown) {
-        const {
-            initial, animate, exit, transition, variants,
-            whileHover, whileTap, whileFocus, whileInView,
-            layout, layoutId, onAnimationComplete,
-            ...domProps
-        } = props;
+        // Strip framer-motion props so they don't reach the DOM element.
+        const domProps = Object.fromEntries(Object.entries(props).filter(([key]) => !MOTION_PROPS.has(key)));
         return React.createElement(tag, { ...domProps, ref }, props.children as React.ReactNode);
     });
     Component.displayName = `motion.${tag}`;

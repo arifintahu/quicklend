@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, numeric, boolean, timestamp, integer, text, index, bigint } from 'drizzle-orm/pg-core';
+import { pgTable, serial, varchar, numeric, boolean, timestamp, integer, text, index, uniqueIndex, bigint } from 'drizzle-orm/pg-core';
 
 // Indexed events from the blockchain
 export const events = pgTable('events', {
@@ -17,6 +17,8 @@ export const events = pgTable('events', {
     index('events_asset_idx').on(table.asset),
     index('events_block_idx').on(table.blockNumber),
     index('events_name_idx').on(table.eventName),
+    // One row per log and event name (a qToken transfer yields an Out and an In row); makes indexing idempotent.
+    uniqueIndex('events_tx_log_name_uq').on(table.txHash, table.logIndex, table.eventName),
 ]);
 
 // Materialized user positions

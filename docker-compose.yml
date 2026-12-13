@@ -100,7 +100,7 @@ services:
       CHAIN_ID: "31337"
       CORS_ORIGINS: http://localhost:3000
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -129,7 +129,7 @@ services:
       NEXT_PUBLIC_CHAIN_ID: "31337"
       NEXT_PUBLIC_CHAIN_NAME: Anvil (local)
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000 >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 >/dev/null || exit 1"]
       interval: 5s
       timeout: 10s
       retries: 60
@@ -154,8 +154,12 @@ services:
     build:
       context: .
       target: e2e
+    # Share the web container's network: the app is plain http://localhost:3000 (Chromium upgrades
+    # http to https for hostnames like `web`, but never for loopback). Docker DNS still resolves
+    # `anvil`, which the test fixture uses to proxy the browser's RPC calls.
+    network_mode: "service:web"
     environment:
-      E2E_BASE_URL: http://web:3000
+      E2E_BASE_URL: http://localhost:3000
     volumes:
       - ./apps/web/e2e-results:/app/apps/web/test-results
     depends_on:

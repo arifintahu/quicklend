@@ -44,9 +44,11 @@ Utilization = Total_Borrowed / Total_Supplied
 
 As  approaches 100%, the interest rate increases sharply to encourage repayments and new deposits.
 
-* **Borrow Rate ():** .
+* **Borrow Rate:** a kinked curve. It rises gently up to a target ("optimal") utilization, then
+  steeply above it:
 ```
-Borrow_Rate = Base_Rate + (Utilization * Slope_Value)
+Borrow_Rate = Base_Rate + Utilization / U_opt * Slope_1                          (Utilization <= U_opt)
+Borrow_Rate = Base_Rate + Slope_1 + (Utilization - U_opt) / (1 - U_opt) * Slope_2 (Utilization >  U_opt)
 ```
 * **Supply Rate ():** .
 ```

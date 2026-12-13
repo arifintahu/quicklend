@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import HistoryPage from '../history/page';
 import * as useTransactionHistoryModule from '@/hooks/useTransactionHistory';
 import * as useMarketsModule from '@/hooks/useMarkets';

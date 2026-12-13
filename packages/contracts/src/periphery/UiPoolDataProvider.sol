@@ -29,14 +29,7 @@ contract UiPoolDataProvider is IUiPoolDataProvider {
      * @dev Builds market data for a single asset.
      */
     function _buildMarketData(LendingPool pool, address asset) internal view returns (AggregatedMarketData memory) {
-        (
-            bool isListed,
-            uint256 ltv,
-            uint256 liqThreshold,,
-            InterestRateModel irModel,,
-            uint256 totalSupplied,
-            uint256 totalBorrowed,,
-        ) = pool.markets(asset);
+        (bool isListed, uint256 ltv, uint256 liqThreshold,, InterestRateModel irModel,,,,,) = pool.markets(asset);
 
         if (!isListed) {
             return AggregatedMarketData({
@@ -50,9 +43,16 @@ contract UiPoolDataProvider is IUiPoolDataProvider {
                 totalSupplied: 0,
                 totalBorrowed: 0,
                 availableLiquidity: 0,
-                priceUsd: 0
+                priceUsd: 0,
+                supplyCap: 0,
+                borrowCap: 0,
+                borrowFrozen: false
             });
         }
+
+        (uint256 supplyCap, uint256 borrowCap, bool borrowFrozen) = pool.marketConfig(asset);
+        // Totals with interest up to this block, so rates and sizes are current even in quiet markets.
+        (uint256 totalSupplied, uint256 totalBorrowed,,) = pool.accruedMarketState(asset);
 
         // Get Rates
         uint256 utilization = irModel.getUtilization(totalBorrowed, totalSupplied);
@@ -69,7 +69,10 @@ contract UiPoolDataProvider is IUiPoolDataProvider {
             totalSupplied: totalSupplied,
             totalBorrowed: totalBorrowed,
             availableLiquidity: IERC20(asset).balanceOf(address(pool)),
-            priceUsd: _tryPrice(pool, asset)
+            priceUsd: _tryPrice(pool, asset),
+            supplyCap: supplyCap,
+            borrowCap: borrowCap,
+            borrowFrozen: borrowFrozen
         });
     }
 

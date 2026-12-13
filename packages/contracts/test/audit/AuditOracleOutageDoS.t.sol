@@ -32,7 +32,7 @@ contract AuditOracleOutageDoSTest is Test {
 
         oracle = new ChainlinkPriceOracle(address(this), address(sequencer));
         pool = new LendingPool(address(oracle));
-        InterestRateModel irm = new InterestRateModel();
+        InterestRateModel irm = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         usdc = new MockERC20("USD Coin", "USDC", 6, 0);
         weth = new MockERC20("Wrapped Ether", "WETH", 18, 0);
         usdcFeed = new MockAggregatorV3(address(this), 8, "USDC/USD", 1e8, true);

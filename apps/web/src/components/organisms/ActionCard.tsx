@@ -5,7 +5,7 @@ import { GlassCard } from '@/components/atoms/GlassCard';
 import { Button } from '@/components/atoms/Button';
 import { Tooltip } from '@/components/atoms/Tooltip';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
-import { formatCurrency, formatPercentage, cn } from '@/lib/utils';
+import { formatCurrency, formatPercentage, cn, formatUsdValue } from '@/lib/utils';
 import { ArrowRight, X, CheckCircle, Loader2, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -23,6 +23,8 @@ interface ActionCardProps {
     calculateProjectedHealthFactor: (amount: number, action: ActionType, asset: MarketData) => number;
     currentLiquidationPrice?: number;
     calculateProjectedLiquidationPrice?: (amount: number, action: ActionType, asset: MarketData) => number | undefined;
+    /** Why `action` cannot go through right now (frozen market, cap reached, price unavailable), or null. */
+    getBlockedReason?: (action: ActionType) => string | null;
 }
 
 export const ActionCard: React.FC<ActionCardProps> = ({
@@ -35,6 +37,7 @@ export const ActionCard: React.FC<ActionCardProps> = ({
     calculateProjectedHealthFactor,
     currentLiquidationPrice,
     calculateProjectedLiquidationPrice,
+    getBlockedReason,
 }) => {
     const isSupplyMode = initialAction === 'supply' || initialAction === 'withdraw';
     const [action, setAction] = useState<ActionType>(initialAction);
@@ -52,6 +55,7 @@ export const ActionCard: React.FC<ActionCardProps> = ({
     } = useTokenApproval(asset.asset as `0x${string}`);
 
     const numAmount = parseFloat(amount) || 0;
+    const blockedReason = getBlockedReason?.(action) ?? null;
 
     const projectedHF = useMemo(() => {
         if (numAmount > 0) return calculateProjectedHealthFactor(numAmount, action, asset);
@@ -144,7 +148,6 @@ export const ActionCard: React.FC<ActionCardProps> = ({
     const apyValue = isSupplyMode ? asset.supplyAPY : asset.borrowAPY;
     const apyColor = isSupplyMode ? 'text-[#42e695]' : 'text-[#FFB800]';
 
-    const usdValue = numAmount * asset.price;
     // Block confirmation when projected HF < 1.0 for actions that reduce health factor
     const isConfirmBlocked = projectedHF < 1.0 && (action === 'borrow' || action === 'withdraw');
 
@@ -176,7 +179,7 @@ export const ActionCard: React.FC<ActionCardProps> = ({
                         <div>
                             <h2 id="action-card-title" className="text-xl font-bold">{asset.symbol}</h2>
                             <span className="text-sm font-normal text-gray-500">
-                                {formatCurrency(asset.price)} per token
+                                {asset.priceAvailable ? `${formatCurrency(asset.price)} per token` : 'Price unavailable'}
                             </span>
                         </div>
                     </div>
@@ -257,7 +260,7 @@ export const ActionCard: React.FC<ActionCardProps> = ({
                             <div className="mb-8">
                                 <div className="flex justify-between text-sm text-gray-400 mb-2">
                                     <span>Amount</span>
-                                    <span>Max: {formatCurrency(maxAmount * asset.price)}</span>
+                                    <span>Max: {formatUsdValue(maxAmount, asset)}</span>
                                 </div>
                                 <div className="relative">
                                     <input
@@ -344,12 +347,18 @@ export const ActionCard: React.FC<ActionCardProps> = ({
                                 </div>
                             </div>
 
+                            {blockedReason && (
+                                <p role="alert" className="text-sm text-[#FFB800] bg-[#FFB800]/10 border border-[#FFB800]/20 rounded-xl p-3">
+                                    {blockedReason}
+                                </p>
+                            )}
+
                             <Button
                                 fullWidth
                                 size="lg"
                                 variant={buttonVariant()}
                                 onClick={handleActionButtonClick}
-                                disabled={!amount || numAmount <= 0 || numAmount > maxAmount}
+                                disabled={!!blockedReason || !amount || numAmount <= 0 || numAmount > maxAmount}
                             >
                                 {numAmount > maxAmount ? 'Exceeds maximum' : buttonLabel()}
                             </Button>
@@ -416,7 +425,7 @@ export const ActionCard: React.FC<ActionCardProps> = ({
                                     <span className="text-gray-400 text-sm">Amount</span>
                                     <div className="text-right">
                                         <div className="font-mono font-bold text-white">{numAmount} {asset.symbol}</div>
-                                        <div className="text-xs text-gray-500">{formatCurrency(usdValue)}</div>
+                                        <div className="text-xs text-gray-500">{formatUsdValue(numAmount, asset)}</div>
                                     </div>
                                 </div>
 

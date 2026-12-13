@@ -38,10 +38,11 @@ export const config = {
         timeWindow: parseInt(process.env.RATE_LIMIT_WINDOW || '60000', 10),
     },
 
-    // Liquidation Bot
-    liquidator: {
-        privateKey: process.env.LIQUIDATOR_PRIVATE_KEY as `0x${string}` | undefined,
-        minProfitUsd: parseFloat(process.env.MIN_PROFIT_USD || '10'),
+    // Indexer
+    indexer: {
+        /** Blocks to wait before indexing, so short reorganizations never reach the database. */
+        confirmations: parseInt(process.env.CONFIRMATIONS || (chainId === 31337 ? '0' : '3'), 10),
+        pollIntervalMs: parseInt(process.env.INDEXER_POLL_INTERVAL_MS || '4000', 10),
     },
 } as const;
 

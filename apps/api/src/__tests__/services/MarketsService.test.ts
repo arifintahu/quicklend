@@ -15,6 +15,9 @@ const RAW_MARKETS = [
         totalBorrowed: BigInt('500000000'),          // 500 USDC
         availableLiquidity: BigInt('500000000'),     // 500 USDC
         priceUsd: BigInt('1000000000000000000'),     // $1
+        supplyCap: BigInt('50000000000'),             // 50,000 USDC
+        borrowCap: BigInt(0),
+        borrowFrozen: false,
     },
 ];
 
@@ -80,8 +83,13 @@ describe('MarketsService', () => {
             const [market] = await service.getAllMarkets();
             expect(market.symbol).toBe('USDC');
             expect(market.decimals).toBe(6);
-            expect(market.supplyAPY).toBe('0.05');
-            expect(market.borrowAPY).toBe('0.1');
+            // APR 5% / 10% compounded: e^r - 1
+            expect(Number(market.supplyAPY)).toBeCloseTo(Math.expm1(0.05), 12);
+            expect(Number(market.borrowAPY)).toBeCloseTo(Math.expm1(0.1), 12);
+            expect(market.supplyAPR).toBe('0.05');
+            expect(market.borrowAPR).toBe('0.1');
+            expect(market.priceAvailable).toBe(true);
+            expect(market.borrowFrozen).toBe(false);
             expect(market.ltv).toBe('0.8');
             expect(market.liqThreshold).toBe('0.85');
             expect(market.priceUsd).toBe('1');

@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useAccount } from 'wagmi';
-import { fetchHistory, type TransactionEvent } from '@/lib/api';
+import { fetchHistory } from '@/lib/api';
 
 export function useTransactionHistory(page: number = 1, limit: number = 20) {
     const { address } = useAccount();
