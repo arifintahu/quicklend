@@ -20,7 +20,7 @@ your laptop with one command. Ready configs exist for **Base Sepolia** (default)
 **Ethereum Sepolia** and **BNB Smart Chain testnet**.
 
 <div align="center">
-  <img src="docs/images/markets.png" alt="Markets page: supplied and borrowed amounts, APYs and utilization per asset" width="860" />
+  <img src="docs/images/dashboard.png" alt="Dashboard in Simple mode: the safety runway says the collateral can lose 86% of its value before liquidation, with a what-if slider projecting a 70% fall, net worth, borrow room and net APY" width="860" />
 </div>
 
 ## Why QuickLend?
@@ -37,7 +37,8 @@ QuickLend is for you if you are...
 
 - ✅ Supply and withdraw; qToken shares grow in value as borrowers pay interest
 - ✅ Borrow against several collateral assets, limited per asset by loan-to-value (LTV)
-- ✅ Live health factor, borrow power and liquidation price in the app
+- ✅ Risk in plain words: a "safety runway" that says how much value your collateral can lose before liquidation, with a what-if slider
+- ✅ Simple and Pro modes: plain language for newcomers, health factor, LTV and liquidation price for everyone else
 - ✅ Kinked interest-rate curves per market: cheap below the target utilization, steep above it
 - ✅ Liquidations by anyone, 50% close factor (100% below health factor 0.95) and a liquidation bonus
 - ✅ Bad debt written off against reserves, then shared across suppliers, never left on the last one out

@@ -1,8 +1,6 @@
 'use client';
 
 import { Droplets, Loader2 } from 'lucide-react';
-import { GlassCard } from '@/components/atoms/GlassCard';
-import { Button } from '@/components/atoms/Button';
 import { useLendingActions } from '@/hooks/useLendingActions';
 import type { MarketData } from '@/hooks/useMarkets';
 import { IS_TEST_NETWORK, appChain } from '@/lib/wagmi';
@@ -27,16 +25,16 @@ export function FaucetCard({ markets }: FaucetCardProps) {
             : null;
 
     return (
-        <GlassCard className="mb-8 flex flex-col md:flex-row md:items-center gap-4 justify-between" animate={false}>
+        <section aria-labelledby="faucet-title" className="ledger-card flex flex-col justify-between gap-4 px-5 py-4 md:flex-row md:items-center">
             <div className="flex items-center gap-3">
-                <Droplets className="text-[#00F0FF]" size={22} aria-hidden="true" />
+                <Droplets className="shrink-0 text-ink-muted" size={22} aria-hidden="true" />
                 <div>
-                    <h2 className="text-white font-semibold">Test tokens</h2>
-                    <p className="text-sm text-gray-400">
+                    <h2 id="faucet-title" className="font-semibold text-ink">Test tokens</h2>
+                    <p className="text-sm text-ink-muted">
                         Get free test tokens on {appChain.name}. Gas needs the network&apos;s native token from a public faucet.
                     </p>
                     {status && (
-                        <p role="status" className="text-xs text-gray-300 mt-1">
+                        <p role="status" className="mt-1 text-xs text-ink">
                             {status}
                         </p>
                     )}
@@ -44,19 +42,19 @@ export function FaucetCard({ markets }: FaucetCardProps) {
             </div>
             <div className="flex flex-wrap gap-2">
                 {markets.map((m) => (
-                    <Button
+                    <button
+                        type="button"
                         key={m.asset}
-                        size="sm"
-                        variant="secondary"
+                        className="btn-ledger"
                         disabled={busy}
                         onClick={() => faucet(m.asset)}
                         aria-label={`Get test ${m.symbol}`}
                     >
                         {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : null}
                         {m.symbol}
-                    </Button>
+                    </button>
                 ))}
             </div>
-        </GlassCard>
+        </section>
     );
 }

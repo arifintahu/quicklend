@@ -10,6 +10,12 @@ export interface HealthFactorData {
     netAPY: number;
     borrowPowerUsed: number;
     liquidationPrice?: number;
+    /** Symbol of the collateral asset `liquidationPrice` refers to. */
+    liquidationAsset?: string;
+    /** Every supplied asset, collateral or not. */
+    totalSuppliedUSD: number;
+    /** Most the account can owe: collateral weighted by LTV. */
+    borrowLimitUSD: number;
 }
 
 export const calculateHealthFactor = (
@@ -17,6 +23,7 @@ export const calculateHealthFactor = (
     positions: UserPosition[]
 ): HealthFactorData => {
     let totalCollateralUSD = 0;
+    let totalSuppliedUSD = 0;
     let totalDebtUSD = 0;
     let totalCollateralWeighted = 0; // Collateral * LiquidationThreshold
 
@@ -27,6 +34,7 @@ export const calculateHealthFactor = (
 
         const supplyUSD = pos.suppliedAmount * market.price;
         const borrowUSD = pos.borrowedAmount * market.price;
+        totalSuppliedUSD += supplyUSD;
 
         if (pos.isCollateral) {
             totalCollateralUSD += supplyUSD;
@@ -70,6 +78,7 @@ export const calculateHealthFactor = (
     // Calculate Mock Liquidation Price for ETH (Main Collateral assumption)
     // This is a simplification and might need adjustment for multi-collateral
     let liquidationPrice = 0;
+    let liquidationAsset: string | undefined;
 
     // Try to find a major collateral to calculate liquidation price for
     const mainCollateral = positions.find(p => p.isCollateral && p.suppliedAmount > 0);
@@ -83,6 +92,7 @@ export const calculateHealthFactor = (
                 // Price where: (Price * Amount * Threshold) + OtherWeighted = Debt
                 // Price = (Debt - OtherWeighted) / (Amount * Threshold)
                 liquidationPrice = (totalDebtUSD - otherCollateralWeighted) / (mainCollateral.suppliedAmount * market.liquidationThreshold);
+                liquidationAsset = market.symbol;
             }
         }
     }
@@ -93,9 +103,37 @@ export const calculateHealthFactor = (
         totalDebtUSD,
         netAPY,
         borrowPowerUsed,
-        liquidationPrice: liquidationPrice > 0 ? liquidationPrice : undefined
+        liquidationPrice: liquidationPrice > 0 ? liquidationPrice : undefined,
+        liquidationAsset: liquidationPrice > 0 ? liquidationAsset : undefined,
+        totalSuppliedUSD,
+        borrowLimitUSD: maxBorrow,
     };
 };
+
+export type HealthZone = 'safe' | 'caution' | 'liquidation';
+
+/** Health factor at and above which the dashboard calls a position safe. */
+export const SAFE_HEALTH_FACTOR = 1.5;
+
+/** Liquidation below 1, caution from 1 to 1.5, safe above. */
+export const healthZone = (healthFactor: number): HealthZone =>
+    healthFactor < 1 ? 'liquidation' : healthFactor < SAFE_HEALTH_FACTOR ? 'caution' : 'safe';
+
+/**
+ * Share of its value (0..1) the collateral can lose, with the debt unchanged, before the health
+ * factor reaches 1. Exact for that scenario, whatever the mix of collateral: HF scales linearly
+ * with collateral value.
+ */
+export const collateralRunway = (healthFactor: number): number =>
+    healthFactor <= 1 ? 0 : 1 - 1 / healthFactor;
+
+/** Health factor after the collateral loses `drop` (0..1) of its value, debt unchanged. */
+export const healthFactorAfterDrop = (healthFactor: number, drop: number): number =>
+    healthFactor * (1 - Math.min(1, Math.max(0, drop)));
+
+/** Share of a market's supply that is lent out. */
+export const utilization = (market: Pick<MarketData, 'totalSupplied' | 'totalBorrowed'>): number =>
+    market.totalSupplied > 0 ? market.totalBorrowed / market.totalSupplied : 0;
 
 /** Keeps the UI's withdraw limit slightly inside the on-chain limit (price drift, rounding). */
 const WITHDRAW_SAFETY_MARGIN = 0.995;
@@ -128,6 +166,26 @@ export const calculateMaxWithdraw = (
     const excessUsd = borrowCapacityUsd - debtUsd;
     if (excessUsd <= 0) return 0;
     return Math.min(pos.suppliedAmount, (excessUsd / (asset.price * asset.ltv)) * WITHDRAW_SAFETY_MARGIN);
+};
+
+/** Keeps the UI's borrow limit slightly inside the on-chain limit (price drift, interest accrued). */
+const BORROW_SAFETY_MARGIN = 0.995;
+
+/**
+ * Max amount of `asset` the user can borrow. Mirrors LendingPool.borrow: total debt must stay
+ * within the borrow limit (collateral weighted by LTV), and the market's liquidity and cap.
+ */
+export const calculateMaxBorrow = (
+    health: Pick<HealthFactorData, 'borrowLimitUSD' | 'totalDebtUSD'>,
+    asset: MarketData
+): number => {
+    if (asset.price <= 0) return 0;
+    const roomUsd = Math.max(0, health.borrowLimitUSD - health.totalDebtUSD);
+    return Math.min(
+        asset.availableLiquidity,
+        (roomUsd / asset.price) * BORROW_SAFETY_MARGIN,
+        remainingUnderCap(asset.borrowCap, asset.totalBorrowed)
+    );
 };
 
 /** True when the entered amount covers the whole balance, so the tx should use the contract's `max` path. */

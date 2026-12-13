@@ -6,14 +6,14 @@ test.describe('Page Navigation', () => {
         await expect(page).toHaveTitle(/QuickLend/i);
     });
 
-    test('dashboard shows Protocol Health section', async ({ page }) => {
+    test('dashboard shows the safety runway', async ({ page }) => {
         await page.goto('/');
-        await expect(page.getByText('Protocol Health')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Safety runway' })).toBeVisible();
     });
 
     test('dashboard shows connect wallet prompt when disconnected', async ({ page }) => {
         await page.goto('/');
-        await expect(page.getByRole('heading', { name: 'Connect Your Wallet' })).toBeVisible();
+        await expect(page.getByText('Connect your wallet to see how far you are from liquidation.')).toBeVisible();
     });
 
     test('dashboard shows Net APY card', async ({ page }) => {
@@ -21,10 +21,10 @@ test.describe('Page Navigation', () => {
         await expect(page.getByText('Net APY')).toBeVisible();
     });
 
-    test('dashboard shows Collateral and Debt cards', async ({ page }) => {
+    test('dashboard shows net worth and borrow room', async ({ page }) => {
         await page.goto('/');
-        await expect(page.locator('div').filter({ hasText: /^Collateral$/ }).first()).toBeVisible();
-        await expect(page.locator('div').filter({ hasText: /^Debt$/ }).first()).toBeVisible();
+        await expect(page.getByText('Net worth', { exact: true })).toBeVisible();
+        await expect(page.getByText('You can still borrow', { exact: true })).toBeVisible();
     });
 
     test('navigates to portfolio page', async ({ page }) => {
@@ -71,9 +71,9 @@ test.describe('Page Navigation', () => {
 });
 
 test.describe('Sidebar Navigation', () => {
-    test('sidebar is visible on desktop', async ({ page }) => {
+    test('main navigation is visible on desktop', async ({ page }) => {
         await page.goto('/');
-        // Sidebar should contain navigation links
+        // The dashboard uses a top navigation bar; other pages still use the sidebar
         const sidebar = page.locator('aside, nav').first();
         await expect(sidebar).toBeVisible();
     });
@@ -99,12 +99,12 @@ test.describe('Responsive Layout', () => {
     test('renders correctly on mobile viewport', async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 812 });
         await page.goto('/');
-        await expect(page.getByText('Protocol Health')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Safety runway' })).toBeVisible();
     });
 
     test('renders correctly on tablet viewport', async ({ page }) => {
         await page.setViewportSize({ width: 768, height: 1024 });
         await page.goto('/');
-        await expect(page.getByText('Protocol Health')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Safety runway' })).toBeVisible();
     });
 });

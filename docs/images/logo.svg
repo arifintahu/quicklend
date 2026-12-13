@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="QuickLend logo">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#00C6FF"/>
-      <stop offset="1" stop-color="#0072FF"/>
-    </linearGradient>
-  </defs>
-  <rect width="96" height="96" rx="24" fill="url(#g)"/>
-  <path d="M53 16 26 54h19l-4 26 29-40H51l2-24Z" fill="#fff"/>
+  <rect x="1.5" y="1.5" width="93" height="93" rx="24" fill="#F3F5F0" stroke="#101814" stroke-width="3"/>
+  <g transform="translate(14 20) scale(2)">
+    <rect x="1" y="10" width="6" height="8" rx="2" fill="#E5484D" stroke="#101814"/>
+    <rect x="9" y="10" width="8" height="8" rx="2" fill="#F5A623" stroke="#101814"/>
+    <rect x="19" y="10" width="14" height="8" rx="2" fill="#C8F250" stroke="#101814"/>
+    <rect x="23" y="3" width="3" height="22" rx="1.5" fill="#101814"/>
+  </g>
 </svg>

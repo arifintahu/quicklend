@@ -1,93 +1,57 @@
 @import "tailwindcss";
 
+/* Ledger palette, shared with the redesigned app dashboard (apps/web). */
 @theme {
-  --color-background: #05050A;
-  --color-surface: rgba(255, 255, 255, 0.03);
-  --color-primary: #00C6FF;
-  --color-secondary: #42e695;
-  --color-warning: #FFB800;
-  --color-danger: #FF4B4B;
+  --color-paper: #F3F5F0;
+  --color-card: #FFFFFF;
+  --color-line: #D9DFD6;
+  --color-line-strong: #B4BEB2;
+  --color-ink: #101814;
+  --color-ink-muted: #55635B;
+  --color-lime: #C8F250;
+  --color-lime-hover: #D7F77A;
+  --color-earn: #2F6B00;
+  --color-earn-soft: #E6F5BF;
+  --color-owe: #8A4A00;
+  --color-owe-soft: #FCEBCB;
+  --color-risk: #B3261E;
+  --color-risk-soft: #FBDCD9;
+  --color-zone-liquidation: #E5484D;
+  --color-zone-caution: #F5A623;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: ui-monospace, "Roboto Mono", "Courier New", monospace;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-data: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-/* Base */
 body {
-  background-color: var(--color-background);
-  color: #f8fafc;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
   font-family: var(--font-sans);
-  overflow-x: hidden;
 }
 
-/* Subtle top gradient */
-body::before {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 900px;
-  height: 500px;
-  background: radial-gradient(ellipse at 50% 0%, rgba(0, 114, 255, 0.08) 0%, transparent 70%);
-  pointer-events: none;
-  z-index: 0;
-}
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[1240px] px-6;
+  }
 
-/* Glassmorphism */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
+  .eyebrow {
+    @apply font-display text-[13px] font-semibold uppercase tracking-wide text-ink-muted;
+  }
 
-.glass-panel-strong {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
+  .card {
+    @apply rounded-2xl border border-line bg-card p-7;
+  }
 
-/* Gradient text */
-.text-gradient-primary {
-  background: linear-gradient(135deg, #00C6FF, #0072FF);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+  .btn {
+    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line-strong px-5 text-base font-semibold text-ink no-underline transition-colors hover:border-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink;
+  }
 
-.text-gradient-success {
-  background: linear-gradient(135deg, #42e695, #3bb2b8);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+  .btn-primary {
+    @apply border-[1.5px] border-ink bg-lime hover:bg-lime-hover;
+  }
 
-/* Buttons */
-.btn-primary {
-  background: linear-gradient(135deg, #00C6FF, #0072FF);
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.2s, transform 0.2s;
-}
-
-.btn-primary:hover {
-  opacity: 0.88;
-  transform: translateY(-1px);
-}
-
-.btn-secondary {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
-}
-
-.btn-secondary:hover {
-  border-color: rgba(0, 198, 255, 0.4);
-  background: rgba(0, 198, 255, 0.04);
+  .link {
+    @apply text-earn underline-offset-2 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink;
+  }
 }

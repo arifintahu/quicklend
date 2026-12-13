@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cn, describeEvent, formatCurrency, formatPercentage, formatTokenAmount } from '../utils';
+import { cn, describeEvent, formatAmount, formatCurrency, formatPercentage, formatTokenAmount } from '../utils';
 
 describe('cn (className utility)', () => {
     it('merges class names', () => {
@@ -75,5 +75,13 @@ describe('describeEvent', () => {
         expect(describeEvent('qTokenTransferIn')).toBe('Received qTokens');
         expect(describeEvent('ReserveUsedAsCollateralEnabled')).toBe('Collateral on');
         expect(describeEvent('Supply')).toBe('Supply');
+    });
+});
+
+describe('formatAmount', () => {
+    it('groups thousands and keeps up to 4 decimals', () => {
+        expect(formatAmount(4665)).toBe('4,665');
+        expect(formatAmount(0.0625)).toBe('0.0625');
+        expect(formatAmount(2.123456)).toBe('2.1235');
     });
 });

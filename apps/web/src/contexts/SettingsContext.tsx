@@ -2,9 +2,13 @@
 
 import React, { createContext, useContext, useState } from 'react';
 
+export type ViewMode = 'simple' | 'pro';
+
 interface Settings {
   currency: 'USD' | 'EUR' | 'GBP';
   language: string;
+  /** Simple shows plain language and fewer figures; Pro shows every risk parameter. */
+  viewMode: ViewMode;
 }
 
 interface SettingsContextValue {
@@ -15,6 +19,7 @@ interface SettingsContextValue {
 const defaultSettings: Settings = {
   currency: 'USD',
   language: 'English',
+  viewMode: 'simple',
 };
 
 const SettingsContext = createContext<SettingsContextValue>({
@@ -34,6 +39,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
             ...defaultSettings,
             ...(validCurrencies.includes(parsed.currency) ? { currency: parsed.currency as Settings['currency'] } : {}),
             ...(typeof parsed.language === 'string' && parsed.language.length > 0 ? { language: parsed.language } : {}),
+            ...(parsed.viewMode === 'simple' || parsed.viewMode === 'pro' ? { viewMode: parsed.viewMode as ViewMode } : {}),
           };
         }
       }

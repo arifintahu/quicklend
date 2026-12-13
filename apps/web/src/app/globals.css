@@ -13,6 +13,61 @@
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-roboto-mono), ui-monospace, monospace;
+
+  /* Ledger palette (light). Used by the redesigned dashboard; other pages move over later. */
+  --color-paper: #F3F5F0;
+  --color-card: #FFFFFF;
+  --color-raised: #E6EAE2;
+  --color-line: #D9DFD6;
+  --color-line-strong: #B4BEB2;
+  --color-ink: #101814;
+  --color-ink-muted: #55635B;
+  --color-lime: #C8F250;
+  --color-lime-hover: #D7F77A;
+  --color-earn: #2F6B00;
+  --color-earn-soft: #E6F5BF;
+  --color-owe: #9A5200;
+  --color-owe-soft: #FCEBCB;
+  --color-risk: #B3261E;
+  --color-risk-soft: #FBDCD9;
+  --color-zone-liquidation: #E5484D;
+  --color-zone-caution: #F5A623;
+
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-data: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+@keyframes runway-sweep {
+  0%, 100% { left: 0; }
+  50% { left: calc(100% - 4px); }
+}
+
+@layer components {
+  .ledger-card {
+    @apply rounded-2xl border border-line bg-card;
+  }
+
+  .btn-ledger {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-line-strong bg-transparent px-4 text-sm font-semibold text-ink transition-colors hover:border-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-ledger-primary {
+    @apply border-[1.5px] border-ink bg-lime hover:bg-lime-hover;
+  }
+
+  .ledger-table {
+    @apply w-full border-separate border-spacing-0 text-left text-sm;
+  }
+  .ledger-table th,
+  .ledger-table td {
+    @apply border-b border-line px-4 py-3.5 align-middle;
+  }
+  .ledger-table thead th {
+    @apply text-xs font-medium uppercase tracking-wide text-ink-muted;
+  }
+  .ledger-table tbody tr:last-child > * {
+    @apply border-b-0;
+  }
 }
 
 /* Base Styles */
