@@ -1,8 +1,9 @@
 # Local stack: `pnpm local` (or `make up`). Anvil chain, contracts deployed + seeded, Postgres,
-# Redis, indexer/API, web app and landing page.
+# Redis, indexer/API, web app, landing page and block explorer.
 #   Web app      http://localhost:3000
 #   API + docs   http://localhost:3001  (Swagger at /docs)
 #   Landing      http://localhost:3002
+#   Explorer     http://localhost:3003  (Xylem)
 #   Anvil RPC    http://localhost:8545  (chain id 31337)
 
 x-workspace: &workspace
@@ -70,10 +71,16 @@ services:
         forge script script/Deploy.s.sol:DeployScript --rpc-url $$RPC --private-key $$ANVIL_PK --broadcast
         forge script script/SeedLocal.s.sol:SeedLocalScript --rpc-url $$RPC --private-key $$ANVIL_PK --broadcast
         cp deployments/31337.env /artifacts/local.env
+        # Build output for the explorer: ABIs to decode calls, broadcasts to name deployed contracts.
+        rm -rf /explorer/out /explorer/broadcast
+        mkdir -p /explorer/out /explorer/broadcast
+        cp -R /tmp/forge-out/. /explorer/out/
+        cp -R broadcast/. /explorer/broadcast/
         echo "Deployed and seeded."
     volumes:
       - ./packages/contracts:/app
       - contract-artifacts:/artifacts
+      - explorer-artifacts:/explorer
       - svm-cache:/root/.svm
     depends_on:
       anvil:
@@ -128,6 +135,7 @@ services:
       NEXT_PUBLIC_RPC_URL: http://localhost:8545
       NEXT_PUBLIC_CHAIN_ID: "31337"
       NEXT_PUBLIC_CHAIN_NAME: Anvil (local)
+      NEXT_PUBLIC_BLOCK_EXPLORER_URL: http://localhost:3003
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 >/dev/null || exit 1"]
       interval: 5s
@@ -150,6 +158,27 @@ services:
       NEXT_PUBLIC_API_URL: http://localhost:3001
     volumes: []
 
+  # Block explorer for the local chain (https://github.com/arifintahu/xylem). It runs in the
+  # browser, so its RPC URL is the host's localhost, not the anvil service name.
+  explorer:
+    image: ghcr.io/arifintahu/xylem:2.0.0
+    ports:
+      - "3003:80"
+    environment:
+      XYLEM_RPC_URL: http://localhost:8545
+      XYLEM_CHAIN_ID: "31337"
+      XYLEM_CHAIN_NAME: Anvil (local)
+    volumes:
+      - explorer-artifacts:/artifacts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      deployer:
+        condition: service_completed_successfully
+
   e2e:
     build:
       context: .
@@ -171,4 +200,5 @@ services:
 volumes:
   pgdata:
   contract-artifacts:
+  explorer-artifacts:
   svm-cache:

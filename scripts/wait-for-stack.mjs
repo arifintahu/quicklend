@@ -3,6 +3,7 @@ const targets = [
   ['API', 'http://localhost:3001/health'],
   ['Web app', 'http://localhost:3000'],
   ['Landing', 'http://localhost:3002'],
+  ['Explorer', 'http://localhost:3003'],
 ];
 const deadline = Date.now() + 10 * 60_000;
 
@@ -16,7 +17,7 @@ for (const [name, url] of targets) {
       // not up yet
     }
     if (Date.now() > deadline) {
-      console.error(`\n${name} did not come up. Check: docker compose logs ${name === 'API' ? 'api' : 'web'}`);
+      console.error(`\n${name} did not come up. Check: docker compose logs ${{ API: 'api', Landing: 'landing', Explorer: 'explorer' }[name] ?? 'web'}`);
       process.exit(1);
     }
     process.stdout.write('.');
@@ -30,6 +31,7 @@ QuickLend local stack is running:
   Web app   http://localhost:3000
   API docs  http://localhost:3001/docs
   Landing   http://localhost:3002
+  Explorer  http://localhost:3003
   Anvil RPC http://localhost:8545 (chain id 31337)
 
 Wallet: import Anvil account #0 (0xf39F...2266) into your wallet and add the network above.
