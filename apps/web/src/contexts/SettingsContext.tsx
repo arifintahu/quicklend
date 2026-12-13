@@ -5,8 +5,6 @@ import React, { createContext, useContext, useState } from 'react';
 export type ViewMode = 'simple' | 'pro';
 
 interface Settings {
-  currency: 'USD' | 'EUR' | 'GBP';
-  language: string;
   /** Simple shows plain language and fewer figures; Pro shows every risk parameter. */
   viewMode: ViewMode;
 }
@@ -17,8 +15,6 @@ interface SettingsContextValue {
 }
 
 const defaultSettings: Settings = {
-  currency: 'USD',
-  language: 'English',
   viewMode: 'simple',
 };
 
@@ -34,11 +30,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         const stored = localStorage.getItem('quicklend_settings');
         if (stored) {
           const parsed = JSON.parse(stored);
-          const validCurrencies: Settings['currency'][] = ['USD', 'EUR', 'GBP'];
+          // Older versions also stored currency and language; they are ignored and dropped on the next save.
           return {
             ...defaultSettings,
-            ...(validCurrencies.includes(parsed.currency) ? { currency: parsed.currency as Settings['currency'] } : {}),
-            ...(typeof parsed.language === 'string' && parsed.language.length > 0 ? { language: parsed.language } : {}),
             ...(parsed.viewMode === 'simple' || parsed.viewMode === 'pro' ? { viewMode: parsed.viewMode as ViewMode } : {}),
           };
         }
