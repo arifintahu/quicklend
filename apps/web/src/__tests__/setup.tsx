@@ -74,6 +74,7 @@ vi.mock('wagmi', () => ({
         error: null,
     })),
     useDisconnect: vi.fn(() => ({ disconnect: vi.fn() })),
+    useSwitchChain: vi.fn(() => ({ switchChain: vi.fn(), isPending: false })),
     useChainId: vi.fn(() => 31337),
     useConfig: vi.fn(() => ({})),
     WagmiProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,

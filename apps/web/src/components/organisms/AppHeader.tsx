@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Settings } from 'lucide-react';
 import { RunwayMark } from '@/components/atoms/RunwayMark';
+import { WalletMenu } from '@/components/molecules/WalletMenu';
 import { useSettings, type ViewMode } from '@/contexts/SettingsContext';
 import { useWallet } from '@/hooks/useWallet';
 import { appChain } from '@/lib/wagmi';
@@ -26,7 +27,7 @@ const MODES: { value: ViewMode; label: string }[] = [
 export const AppHeader: React.FC = () => {
     const pathname = usePathname();
     const { settings, updateSettings } = useSettings();
-    const { isConnected, displayAddress, chain, openConnectModal, openAccountModal } = useWallet();
+    const { isConnected, address, displayAddress, chain, openConnectModal, disconnect, switchToAppChain, isSwitchingChain } = useWallet();
     const wrongNetwork = isConnected && chain?.id !== appChain.id;
 
     return (
@@ -77,10 +78,23 @@ export const AppHeader: React.FC = () => {
                         })}
                     </div>
 
-                    <span className={cn('hidden items-center gap-2 text-sm sm:inline-flex', wrongNetwork ? 'text-risk' : 'text-ink-muted')}>
-                        <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', wrongNetwork ? 'bg-risk' : 'bg-earn')} />
-                        {wrongNetwork ? 'Wrong network' : appChain.name}
-                    </span>
+                    {wrongNetwork ? (
+                        // Shown on every width: nothing else works until the wallet is on the app's chain.
+                        <button
+                            type="button"
+                            onClick={switchToAppChain}
+                            disabled={isSwitchingChain}
+                            className="btn-ledger border-risk text-risk hover:border-risk"
+                        >
+                            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-risk" />
+                            {isSwitchingChain ? 'Switching…' : `Switch to ${appChain.name}`}
+                        </button>
+                    ) : (
+                        <span className="hidden items-center gap-2 text-sm text-ink-muted sm:inline-flex">
+                            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-earn" />
+                            {appChain.name}
+                        </span>
+                    )}
 
                     <Link
                         href="/settings"
@@ -90,10 +104,8 @@ export const AppHeader: React.FC = () => {
                         <Settings size={18} aria-hidden="true" />
                     </Link>
 
-                    {isConnected ? (
-                        <button type="button" className="btn-ledger font-data" onClick={openAccountModal}>
-                            {displayAddress}
-                        </button>
+                    {isConnected && address ? (
+                        <WalletMenu address={address} displayAddress={displayAddress ?? address} onDisconnect={() => disconnect()} />
                     ) : (
                         <button type="button" className="btn-ledger btn-ledger-primary" onClick={openConnectModal}>
                             Connect wallet
