@@ -6,29 +6,23 @@ test.describe('Markets Page', () => {
     });
 
     test('displays market statistics cards', async ({ page }) => {
-        await expect(page.getByText('Total Market Size')).toBeVisible();
-        await expect(page.getByText('Total Available')).toBeVisible();
-        await expect(page.getByText('Total Borrows')).toBeVisible();
+        await expect(page.getByText('Total market size', { exact: true })).toBeVisible();
+        await expect(page.getByText('Total available', { exact: true })).toBeVisible();
+        await expect(page.getByText('Total borrows', { exact: true })).toBeVisible();
     });
 
     test('shows search input', async ({ page }) => {
-        const searchInput = page.getByPlaceholder('Search assets...');
-        await expect(searchInput).toBeVisible();
+        await expect(page.getByLabel('Search assets')).toBeVisible();
     });
 
     test('search input is functional', async ({ page }) => {
-        const searchInput = page.getByPlaceholder('Search assets...');
+        const searchInput = page.getByLabel('Search assets');
         await searchInput.fill('test');
         await expect(searchInput).toHaveValue('test');
     });
 
-    test('shows trust signal', async ({ page }) => {
-        await expect(page.getByText('Non-Custodial')).toBeVisible();
-    });
-
     test('displays asset table headers when markets loaded', async ({ page }) => {
-        // These headers come from the AssetTable component
-        // They may or may not be visible depending on whether contracts are configured
+        // The markets table only renders once markets have loaded from the chain
         const table = page.locator('table');
         if (await table.isVisible()) {
             await expect(page.getByText('Asset')).toBeVisible();

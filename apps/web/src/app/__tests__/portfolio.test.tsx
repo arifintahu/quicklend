@@ -1,192 +1,109 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import PortfolioPage from '../portfolio/page';
-import * as useMarketsModule from '@/hooks/useMarkets';
-import * as useUserPositionsModule from '@/hooks/useUserPositions';
-import * as useLendingActionsModule from '@/hooks/useLendingActions';
+import { SettingsProvider } from '@/contexts/SettingsContext';
+import { mockPageHooks, openConnectModal, setCollateral, usePro, USDC, USDC_DEBT, WETH, WETH_SUPPLY } from './pageMocks';
 
 vi.mock('@/hooks/useMarkets');
 vi.mock('@/hooks/useUserPositions');
 vi.mock('@/hooks/useLendingActions');
-
-vi.mock('@/components/organisms/Sidebar', () => ({
-    Sidebar: () => <nav data-testid="sidebar">Sidebar</nav>,
+vi.mock('@/hooks/useWalletBalance');
+vi.mock('@/hooks/useProtocolHealth');
+vi.mock('@/hooks/useWallet');
+vi.mock('@/components/organisms/ActionCard', () => ({
+    ActionCard: ({ asset, action }: { asset: { symbol: string }; action: string }) => (
+        <div data-testid="action-card">
+            {action} {asset.symbol}
+        </div>
+    ),
 }));
-vi.mock('@/components/organisms/Navbar', () => ({
-    Navbar: () => <header data-testid="navbar">Navbar</header>,
-}));
 
-const mockMarkets: useMarketsModule.MarketData[] = [
-    {
-        asset: '0x1111111111111111111111111111111111111111',
-        symbol: 'USDC',
-        decimals: 6,
-        ltv: 0.8,
-        liquidationThreshold: 0.85,
-        supplyAPY: 0.03,
-        borrowAPY: 0.05,
-        totalSupplied: 1_000_000,
-        totalBorrowed: 500_000,
-        availableLiquidity: 500_000,
-        price: 1,
-        priceAvailable: true,
-        supplyCap: null,
-        borrowCap: null,
-        borrowFrozen: false,
-    },
-    {
-        asset: '0x2222222222222222222222222222222222222222',
-        symbol: 'WETH',
-        decimals: 18,
-        ltv: 0.75,
-        liquidationThreshold: 0.8,
-        supplyAPY: 0.02,
-        borrowAPY: 0.04,
-        totalSupplied: 10_000,
-        totalBorrowed: 5_000,
-        availableLiquidity: 5_000,
-        price: 2500,
-        priceAvailable: true,
-        supplyCap: null,
-        borrowCap: null,
-        borrowFrozen: false,
-    },
-];
+const renderPage = () =>
+    render(
+        <SettingsProvider>
+            <PortfolioPage />
+        </SettingsProvider>
+    );
 
 describe('Portfolio Page', () => {
     beforeEach(() => {
-        vi.spyOn(useLendingActionsModule, 'useLendingActions').mockReturnValue({
-            faucet: vi.fn(),
-            supply: vi.fn(),
-            withdraw: vi.fn(),
-            borrow: vi.fn(),
-            repay: vi.fn(),
-            setCollateral: vi.fn(),
-            liquidate: vi.fn(),
-            txHash: undefined,
-            isPending: false,
-            isConfirming: false,
-            isSuccess: false,
-            error: null,
-            reset: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
-        vi.spyOn(useMarketsModule, 'useMarkets').mockReturnValue({
-            markets: mockMarkets,
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConfigured: true,
-        });
-        vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
-            positions: [],
-            userPositions: [],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
+        localStorage.clear();
     });
 
-    it('renders portfolio stats cards', () => {
-        render(<PortfolioPage />);
-
-        expect(screen.getByText('Net Worth')).toBeInTheDocument();
-        expect(screen.getByText('Net APY')).toBeInTheDocument();
-        expect(screen.getByText('Rewards')).toBeInTheDocument();
+    it('asks a disconnected visitor to connect', () => {
+        mockPageHooks([], false);
+        renderPage();
+        fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Connect wallet' }));
+        expect(openConnectModal).toHaveBeenCalled();
     });
 
-    it('shows Coming Soon for rewards', () => {
-        render(<PortfolioPage />);
-
-        expect(screen.getByText('Coming Soon')).toBeInTheDocument();
-        expect(screen.getByText('Earn QuickLend points on every interaction (launching soon)')).toBeInTheDocument();
+    it('points an empty account to the markets', () => {
+        mockPageHooks([]);
+        renderPage();
+        expect(screen.getByText('No positions yet.')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Browse markets' })).toHaveAttribute('href', '/markets');
     });
 
-    it('shows empty state for supplied assets', () => {
-        render(<PortfolioPage />);
+    it('summarises net worth, runway and borrow limit', () => {
+        mockPageHooks([WETH_SUPPLY, USDC_DEBT]);
+        renderPage();
 
-        expect(screen.getByText('No supplied assets')).toBeInTheDocument();
+        expect(screen.getByText('$3,000.00')).toBeInTheDocument(); // $5,000 supplied − $2,000 borrowed
+        expect(screen.getByText('50%')).toBeInTheDocument(); // health factor 2.00
+        expect(screen.getByRole('meter', { name: /Borrow limit used: 53\.33%/ })).toHaveAttribute('aria-valuenow', '53');
+        expect(screen.getByRole('heading', { name: /^Supplied/ })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: /^Borrowed/ })).toBeInTheDocument();
     });
 
-    it('shows empty state for borrowed assets', () => {
-        render(<PortfolioPage />);
-
-        expect(screen.getByText('No borrowed assets')).toBeInTheDocument();
+    it('opens the action card from a position', () => {
+        mockPageHooks([WETH_SUPPLY, USDC_DEBT]);
+        renderPage();
+        fireEvent.click(screen.getByRole('button', { name: 'Repay' }));
+        expect(screen.getByTestId('action-card')).toHaveTextContent('repay USDC');
     });
 
-    it('displays supplied assets when user has positions', () => {
-        vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
-            positions: [
-                {
-                    asset: '0x2222222222222222222222222222222222222222',
-                    symbol: 'WETH',
-                    suppliedAmount: 5,
-                    borrowedAmount: 0,
-                    isCollateral: true,
-                },
-            ],
-            userPositions: [
-                {
-                    asset: '0x2222222222222222222222222222222222222222',
-                    symbol: 'WETH',
-                    suppliedAmount: 5,
-                    borrowedAmount: 0,
-                    isCollateral: true,
-                },
-            ],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
-
-        render(<PortfolioPage />);
-
-        expect(screen.getByText('WETH')).toBeInTheDocument();
-        expect(screen.getByText('5')).toBeInTheDocument(); // supplied amount
+    it('turns collateral on without asking', () => {
+        mockPageHooks([{ ...WETH_SUPPLY, isCollateral: false }]);
+        renderPage();
+        fireEvent.click(screen.getByRole('switch', { name: 'Use WETH as collateral' }));
+        expect(setCollateral).toHaveBeenCalledWith(WETH.asset, true);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('displays borrowed assets when user has borrows', () => {
-        vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
-            positions: [
-                {
-                    asset: '0x1111111111111111111111111111111111111111',
-                    symbol: 'USDC',
-                    suppliedAmount: 0,
-                    borrowedAmount: 1000,
-                    isCollateral: false,
-                },
-            ],
-            userPositions: [
-                {
-                    asset: '0x1111111111111111111111111111111111111111',
-                    symbol: 'USDC',
-                    suppliedAmount: 0,
-                    borrowedAmount: 1000,
-                    isCollateral: false,
-                },
-            ],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
+    it('confirms before turning collateral off', () => {
+        mockPageHooks([WETH_SUPPLY]);
+        renderPage();
 
-        render(<PortfolioPage />);
+        fireEvent.click(screen.getByRole('switch', { name: 'Use WETH as collateral' }));
+        expect(screen.getByRole('dialog', { name: 'Turn off WETH as collateral?' })).toBeInTheDocument();
+        expect(setCollateral).not.toHaveBeenCalled();
 
-        expect(screen.getByText('USDC')).toBeInTheDocument();
-        expect(screen.getByText('1000')).toBeInTheDocument(); // borrowed amount
+        fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+        expect(setCollateral).toHaveBeenCalledWith(WETH.asset, false);
     });
 
-    it('shows section headers', () => {
-        render(<PortfolioPage />);
+    it('blocks turning off collateral the debt depends on', () => {
+        mockPageHooks([WETH_SUPPLY, USDC_DEBT]);
+        renderPage();
 
-        expect(screen.getByText('Supplied Assets')).toBeInTheDocument();
-        expect(screen.getByText('Borrowed Assets')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('switch', { name: 'Use WETH as collateral' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('Repay some debt first');
+        expect(screen.getByRole('button', { name: 'Turn off' })).toBeDisabled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(setCollateral).not.toHaveBeenCalled();
+    });
+
+    it('adds risk details in Pro mode', () => {
+        usePro();
+        mockPageHooks([WETH_SUPPLY, USDC_DEBT]);
+        renderPage();
+
+        expect(screen.getByRole('heading', { name: 'Risk details' })).toBeInTheDocument();
+        expect(screen.getByText('2.00')).toBeInTheDocument();
+        // 2,000 / (2 × 0.8)
+        expect(screen.getByText('$1,250.00')).toBeInTheDocument();
+        expect(USDC.symbol).toBe('USDC');
     });
 });

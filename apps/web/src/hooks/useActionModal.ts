@@ -168,9 +168,10 @@ export function useActionModal(markets: MarketData[], userPositions: UserPositio
         return calculateHealthFactor(markets, buildProjectedPositions(amount, action, asset)).liquidationPrice;
     };
 
-    const getMaxAmount = () => {
-        if (!selectedAsset) return 0;
-        const { action, asset } = selectedAsset;
+    /** Max for `action` on the selected asset; defaults to the action the card was opened with. */
+    const getMaxAmount = (action: ActionType | undefined = selectedAsset?.action) => {
+        if (!selectedAsset || !action) return 0;
+        const { asset } = selectedAsset;
 
         if (action === 'supply') {
             return Math.min(walletBalance, remainingUnderCap(asset.supplyCap, asset.totalSupplied));

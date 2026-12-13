@@ -1,313 +1,338 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Sidebar } from '@/components/organisms/Sidebar';
-import { Navbar } from '@/components/organisms/Navbar';
-import { GlassCard } from '@/components/atoms/GlassCard';
+import Link from 'next/link';
+import { Skeleton } from '@/components/atoms/Skeleton';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
-import { Tooltip } from '@/components/atoms/Tooltip';
-import { Button } from '@/components/atoms/Button';
-
-import { useMarkets } from '@/hooks/useMarkets';
-import { useUserPositions } from '@/hooks/useUserPositions';
+import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
+import type { ActionType } from '@/components/organisms/ActionCard';
+import { ActionCardHost } from '@/components/organisms/ActionCardHost';
+import { CollateralDialog } from '@/components/organisms/CollateralDialog';
+import { PageShell } from '@/components/organisms/PageShell';
+import { useSettings } from '@/contexts/SettingsContext';
+import { useActionModal } from '@/hooks/useActionModal';
 import { useLendingActions } from '@/hooks/useLendingActions';
-import { calculateHealthFactor } from '@/lib/calculations';
-import { formatCurrency, formatPercentage, formatUsdValue } from '@/lib/utils';
-import { motion, AnimatePresence } from 'framer-motion';
-import { TrendingUp, TrendingDown, Clock, Loader2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { useMarkets, type MarketData } from '@/hooks/useMarkets';
+import { useUserPositions, type UserPosition } from '@/hooks/useUserPositions';
+import { useWallet } from '@/hooks/useWallet';
+import { collateralRunway, collateralToggleImpact, healthZone } from '@/lib/calculations';
+import { cn, formatAmount, formatCurrency, formatPercentage, formatUsdValue } from '@/lib/utils';
 
-interface ConfirmToggle {
-  assetAddress: `0x${string}`;
-  currentValue: boolean;
-  symbol: string;
+interface Row {
+    position: UserPosition;
+    market: MarketData;
 }
 
-export default function PortfolioPage() {
-  const { markets } = useMarkets();
-  const { userPositions } = useUserPositions();
-  const { setCollateral, isPending } = useLendingActions();
-  const healthData = calculateHealthFactor(markets, userPositions);
-
-  const [confirmToggle, setConfirmToggle] = useState<ConfirmToggle | null>(null);
-
-  // Filter Positions
-  const suppliedAssets = userPositions.filter(p => p.suppliedAmount > 0);
-  const borrowedAssets = userPositions.filter(p => p.borrowedAmount > 0);
-
-  // Calculate daily earnings from positions
-  const netWorth = healthData.totalCollateralUSD - healthData.totalDebtUSD;
-  const dailyEarnings = netWorth > 0 ? (netWorth * healthData.netAPY) / 365 : 0;
-
-  const handleToggleCollateral = (assetAddress: `0x${string}`, currentValue: boolean, symbol: string) => {
-    if (currentValue) {
-      // Disabling collateral — show confirmation dialog
-      setConfirmToggle({ assetAddress, currentValue, symbol });
-    } else {
-      // Enabling collateral — safe, proceed directly
-      setCollateral(assetAddress, true);
-    }
-  };
-
-  const handleConfirmToggle = () => {
-    if (!confirmToggle) return;
-    setCollateral(confirmToggle.assetAddress, false);
-    setConfirmToggle(null);
-  };
-
-  // Project HF after removing collateral
-  const projectedHFAfterDisable = confirmToggle
-    ? calculateHealthFactor(
-        markets,
-        userPositions.map(p =>
-          p.asset === confirmToggle.assetAddress
-            ? { ...p, isCollateral: false }
-            : p
-        )
-      ).healthFactor
-    : healthData.healthFactor;
-
-  const getHealthColor = (hf: number) => {
-    if (hf < 1.1) return 'text-[#FF4B4B]';
-    if (hf < 1.5) return 'text-[#FFB800]';
-    return 'text-[#00FF41]';
-  };
-
-  const formatHF = (hf: number) => (hf > 100 ? '∞' : hf.toFixed(2));
-
-  return (
-    <>
-      <Sidebar />
-      <main className="flex-1 md:ml-64 p-6 md:p-12 overflow-y-auto">
-        <Navbar />
-
-        {/* Portfolio Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <GlassCard className="flex flex-col justify-center">
-            <div className="text-gray-400 text-sm mb-1">Net Worth</div>
-            <div className="text-3xl font-mono font-bold text-white">
-              {formatCurrency(healthData.totalCollateralUSD - healthData.totalDebtUSD)}
-            </div>
-          </GlassCard>
-          <GlassCard className="flex flex-col justify-center relative overflow-hidden">
-            <div className="text-gray-400 text-sm mb-1">Net APY</div>
-            <div className="text-3xl font-mono font-bold text-gradient-success w-fit">
-              {formatPercentage(healthData.netAPY)}
-            </div>
-            <div className="text-xs text-gray-500 mt-2">
-              Est. Daily Earnings: <span className="text-white font-mono">{formatCurrency(dailyEarnings)}</span>
-            </div>
-          </GlassCard>
-          <GlassCard className="flex flex-col justify-center relative overflow-hidden group">
-            <div className="flex justify-between items-start">
-              <div>
-                <div className="text-gray-400 text-sm mb-1">Rewards</div>
-                <div className="text-xl font-mono font-bold text-gray-500">
-                  Coming Soon
-                </div>
-                <div className="text-xs text-gray-500 mt-1">Earn QuickLend points on every interaction (launching soon)</div>
-              </div>
-            </div>
-            <Clock className="absolute -bottom-4 -right-4 text-gray-600/10 w-24 h-24 rotate-12 group-hover:rotate-45 transition-transform" />
-          </GlassCard>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Supplied Assets */}
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2 }}
-          >
-            <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-              <TrendingUp className="text-[#42e695]" size={20} />
-              Supplied Assets
-            </h3>
-            <GlassCard className="p-0 overflow-hidden">
-              <table className="w-full text-left">
-                <thead className="bg-white/5 text-gray-400 text-xs uppercase">
-                  <tr>
-                    <th className="p-4">Asset</th>
-                    <th className="p-4 text-right">Balance</th>
-                    <th className="p-4 text-right">APY</th>
-                    <th className="p-4 text-center">
-                      <span className="flex items-center justify-center gap-1">
-                        Collateral
-                        <Tooltip content="Toggle whether this asset is used as collateral for your loans. Disabling collateral reduces your borrowing capacity." />
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {suppliedAssets.map(pos => {
-                    const market = markets.find(m => m.symbol === pos.symbol);
-                    if (!market) return null;
-                    return (
-                      <tr key={pos.symbol} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                        <td className="p-4">
-                          <div className="flex items-center gap-3">
-                            <TokenIcon symbol={pos.symbol} />
-                            <span className="font-bold">{pos.symbol}</span>
-                          </div>
-                        </td>
-                        <td className="p-4 text-right font-mono">
-                          <div>{pos.suppliedAmount}</div>
-                          <div className="text-xs text-gray-500">{formatUsdValue(pos.suppliedAmount, market)}</div>
-                        </td>
-                        <td className="p-4 text-right font-mono text-[#42e695]">
-                          {formatPercentage(market.supplyAPY)}
-                        </td>
-                        <td className="p-4 text-center">
-                          <button
-                            onClick={() => handleToggleCollateral(pos.asset, pos.isCollateral, pos.symbol)}
-                            disabled={isPending}
-                            className="relative inline-flex items-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                            title={pos.isCollateral ? 'Disable collateral' : 'Enable collateral'}
-                          >
-                            <div className={`w-10 h-5 rounded-full transition-colors duration-200 ${pos.isCollateral ? 'bg-[#42e695]' : 'bg-gray-600'}`}>
-                              <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${pos.isCollateral ? 'translate-x-5' : 'translate-x-0.5'}`} />
-                            </div>
-                            {isPending && (
-                              <Loader2 size={14} className="ml-2 animate-spin text-gray-400" />
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {suppliedAssets.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="p-8 text-center text-gray-500">No supplied assets</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </GlassCard>
-          </motion.div>
-
-          {/* Borrowed Assets */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-              <TrendingDown className="text-[#FFB800]" size={20} />
-              Borrowed Assets
-            </h3>
-            <GlassCard className="p-0 overflow-hidden">
-              <table className="w-full text-left">
-                <thead className="bg-white/5 text-gray-400 text-xs uppercase">
-                  <tr>
-                    <th className="p-4">Asset</th>
-                    <th className="p-4 text-right">Debt</th>
-                    <th className="p-4 text-right">APY</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {borrowedAssets.map(pos => {
-                    const market = markets.find(m => m.symbol === pos.symbol);
-                    if (!market) return null;
-                    return (
-                      <tr key={pos.symbol} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                        <td className="p-4">
-                          <div className="flex items-center gap-3">
-                            <TokenIcon symbol={pos.symbol} />
-                            <span className="font-bold">{pos.symbol}</span>
-                          </div>
-                        </td>
-                        <td className="p-4 text-right font-mono">
-                          <div>{pos.borrowedAmount}</div>
-                          <div className="text-xs text-gray-500">{formatUsdValue(pos.borrowedAmount, market)}</div>
-                        </td>
-                        <td className="p-4 text-right font-mono text-[#FFB800]">
-                          {formatPercentage(market.borrowAPY)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {borrowedAssets.length === 0 && (
-                    <tr>
-                      <td colSpan={3} className="p-8 text-center text-gray-500">No borrowed assets</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </GlassCard>
-          </motion.div>
-        </div>
-      </main>
-
-      {/* Collateral Toggle Confirmation Dialog */}
-      <AnimatePresence>
-        {confirmToggle && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-            role="dialog"
-            aria-modal="true"
-          >
-            <motion.div
-              initial={{ scale: 0.9 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.9 }}
-            >
-              <GlassCard className="w-full max-w-sm border border-[#FFB800]/20 glass-panel-strong space-y-4">
-                <h3 className="text-lg font-bold text-white">
-                  Disable {confirmToggle.symbol} as Collateral?
-                </h3>
-
-                <div className="bg-white/5 rounded-xl p-3 border border-white/5 space-y-2">
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-400">Health Factor</span>
-                    <div className="flex items-center gap-2 font-mono font-bold">
-                      <span className={getHealthColor(healthData.healthFactor)}>
-                        {formatHF(healthData.healthFactor)}
-                      </span>
-                      <ArrowRight size={14} className="text-gray-500" />
-                      <span className={getHealthColor(projectedHFAfterDisable)}>
-                        {formatHF(projectedHFAfterDisable)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {projectedHFAfterDisable < 1.5 && projectedHFAfterDisable >= 1.0 && (
-                  <div className="flex items-start gap-2 bg-[#FFB800]/10 border border-[#FFB800]/20 rounded-xl p-3 text-sm text-[#FFB800]">
-                    <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                    <span>This will reduce your Health Factor. Consider repaying debt first.</span>
-                  </div>
-                )}
-                {projectedHFAfterDisable < 1.0 && (
-                  <div className="flex items-start gap-2 bg-[#FF4B4B]/10 border border-[#FF4B4B]/20 rounded-xl p-3 text-sm text-[#FF4B4B]">
-                    <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                    <span>Cannot disable: would bring Health Factor below 1.0, risking liquidation.</span>
-                  </div>
-                )}
-
-                <div className="flex gap-3">
-                  <Button
-                    variant="ghost"
-                    fullWidth
-                    onClick={() => setConfirmToggle(null)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="warning"
-                    fullWidth
-                    onClick={handleConfirmToggle}
-                    disabled={projectedHFAfterDisable < 1.0}
-                  >
-                    Confirm
-                  </Button>
-                </div>
-              </GlassCard>
-            </motion.div>
-          </motion.div>
+const Tile: React.FC<{ label: string; value: string; note: string; tone?: string; isLoading: boolean }> = ({
+    label,
+    value,
+    note,
+    tone,
+    isLoading,
+}) => (
+    <div className="ledger-card flex-[1_1_220px] px-5 py-4">
+        <div className="text-sm text-ink-muted">{label}</div>
+        {isLoading ? (
+            <Skeleton className="my-1 h-8 w-32 bg-line" />
+        ) : (
+            <div className={cn('font-data text-[26px] font-medium tabular-nums', tone)}>{value}</div>
         )}
-      </AnimatePresence>
-    </>
-  );
+        <div className="text-[13px] text-ink-muted">{note}</div>
+    </div>
+);
+
+const Stat: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+    <div>
+        <dt className="text-xs text-ink-muted">{label}</dt>
+        <dd className="font-data text-lg">{children}</dd>
+    </div>
+);
+
+export default function PortfolioPage() {
+    const { markets, isLoading: marketsLoading } = useMarkets();
+    const { positions: userPositions, isConnected, isLoading: positionsLoading } = useUserPositions();
+    const { openConnectModal } = useWallet();
+    const { setCollateral, isPending } = useLendingActions();
+    const { settings } = useSettings();
+    const mode = settings.viewMode;
+    const modal = useActionModal(markets, userPositions);
+    const health = modal.healthData;
+    const [turningOff, setTurningOff] = useState<Row | null>(null);
+
+    const isLoading = marketsLoading || (isConnected && positionsLoading);
+    const rows = userPositions
+        .map((position) => ({ position, market: markets.find((m) => m.symbol === position.symbol) }))
+        .filter((r): r is Row => r.market !== undefined);
+    const supplies = rows.filter((r) => r.position.suppliedAmount > 0);
+    const borrows = rows.filter((r) => r.position.borrowedAmount > 0);
+    const hasDebt = borrows.length > 0;
+
+    const equity = health.totalCollateralUSD - health.totalDebtUSD;
+    const perDay = (equity * health.netAPY) / 365;
+    const limitUsed = health.borrowLimitUSD > 0 ? Math.min(1, health.totalDebtUSD / health.borrowLimitUSD) : 0;
+    const left = Math.max(0, health.borrowLimitUSD - health.totalDebtUSD);
+    const zone = healthZone(health.healthFactor);
+    const ltv = health.totalCollateralUSD > 0 ? health.totalDebtUSD / health.totalCollateralUSD : 0;
+    const maxLtv = health.totalCollateralUSD > 0 ? health.borrowLimitUSD / health.totalCollateralUSD : 0;
+
+    const openAction = (asset: MarketData, action: ActionType) => modal.setSelectedAsset({ asset, action });
+
+    const toggleCollateral = (row: Row) => {
+        if (row.position.isCollateral) setTurningOff(row);
+        else setCollateral(row.market.asset, true);
+    };
+
+    const overlays = (
+        <>
+            <ActionCardHost modal={modal} />
+            {turningOff && (
+                <CollateralDialog
+                    symbol={turningOff.market.symbol}
+                    currentHealthFactor={health.healthFactor}
+                    impact={collateralToggleImpact(markets, userPositions, turningOff.market.symbol)}
+                    onCancel={() => setTurningOff(null)}
+                    onConfirm={() => {
+                        setCollateral(turningOff.market.asset, false);
+                        setTurningOff(null);
+                    }}
+                />
+            )}
+        </>
+    );
+
+    if (!isConnected) {
+        return (
+            <PageShell title="Portfolio" description="Everything you have supplied and borrowed on QuickLend, read live from the chain.">
+                <section className="ledger-card flex flex-col items-start gap-4 p-7">
+                    <h2 className="font-display text-2xl font-semibold">Connect your wallet to see your portfolio.</h2>
+                    <p className="text-ink-muted">Your supplies, loans and collateral settings appear here once a wallet is connected.</p>
+                    <button type="button" className="btn-ledger btn-ledger-primary" onClick={openConnectModal}>
+                        Connect wallet
+                    </button>
+                </section>
+            </PageShell>
+        );
+    }
+
+    return (
+        <PageShell
+            title="Portfolio"
+            description="Everything you have supplied and borrowed on QuickLend, read live from the chain."
+            overlays={overlays}
+        >
+            <PriceFeedWarning markets={markets} />
+
+            <section aria-label="Summary" className="flex flex-wrap gap-5">
+                <Tile
+                    label="Net worth"
+                    value={formatCurrency(health.totalSuppliedUSD - health.totalDebtUSD)}
+                    note={`Supplied ${formatCurrency(health.totalSuppliedUSD)} − borrowed ${formatCurrency(health.totalDebtUSD)}`}
+                    isLoading={isLoading}
+                />
+                <Tile
+                    label="Net APY"
+                    value={formatPercentage(health.netAPY)}
+                    note={`About ${formatCurrency(perDay)} a day at today's rates`}
+                    tone={health.netAPY < 0 ? 'text-owe' : 'text-earn'}
+                    isLoading={isLoading}
+                />
+                <Tile
+                    label="Safety runway"
+                    value={hasDebt ? `${Math.floor(collateralRunway(health.healthFactor) * 100)}%` : 'No debt'}
+                    note={
+                        hasDebt
+                            ? `Collateral value it can lose · health factor ${health.healthFactor.toFixed(2)}`
+                            : 'Nothing can be liquidated'
+                    }
+                    tone={hasDebt ? { safe: 'text-earn', caution: 'text-owe', liquidation: 'text-risk' }[zone] : 'text-earn'}
+                    isLoading={isLoading}
+                />
+            </section>
+
+            {health.borrowLimitUSD > 0 && (
+                <section aria-labelledby="limit-title" className="ledger-card flex flex-col gap-3 px-5 py-5">
+                    <h2 id="limit-title" className="font-display text-sm font-semibold uppercase tracking-wide text-ink-muted">
+                        Borrow limit
+                    </h2>
+                    <div
+                        role="meter"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(limitUsed * 100)}
+                        aria-label={`Borrow limit used: ${formatPercentage(limitUsed)}`}
+                        className="h-3.5 rounded-full bg-line"
+                    >
+                        <div className="h-3.5 rounded-full bg-zone-caution" style={{ width: `${limitUsed * 100}%` }} />
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2 text-sm text-ink-muted">
+                        <span>
+                            Borrowed <span className="font-data text-ink">{formatCurrency(health.totalDebtUSD)}</span> (
+                            <span className="font-data">{formatPercentage(limitUsed)}</span>)
+                        </span>
+                        <span>
+                            Limit <span className="font-data text-ink">{formatCurrency(health.borrowLimitUSD)}</span> ·{' '}
+                            <span className="font-data text-ink">{formatCurrency(left)}</span> left
+                        </span>
+                    </div>
+                </section>
+            )}
+
+            {!isLoading && rows.length === 0 && (
+                <section className="ledger-card flex flex-col items-start gap-3 p-7">
+                    <h2 className="font-display text-xl font-semibold">No positions yet.</h2>
+                    <p className="text-ink-muted">Supply an asset to start earning; borrowing becomes possible once you have collateral.</p>
+                    <Link href="/markets" className="btn-ledger btn-ledger-primary">
+                        Browse markets
+                    </Link>
+                </section>
+            )}
+
+            <div className="flex flex-wrap gap-5">
+                {supplies.length > 0 && (
+                    <section aria-labelledby="supplied-title" className="ledger-card min-w-0 flex-[1_1_560px]">
+                        <h2 id="supplied-title" className="px-4 pb-1.5 pt-4 font-display text-lg font-semibold">
+                            Supplied{' '}
+                            <span className="font-data text-sm font-normal text-ink-muted">{formatCurrency(health.totalSuppliedUSD)}</span>
+                        </h2>
+                        <div className="overflow-x-auto">
+                            <table className="ledger-table min-w-[560px]">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Asset</th>
+                                        <th scope="col">Balance</th>
+                                        <th scope="col">APY</th>
+                                        <th scope="col">Collateral</th>
+                                        <th scope="col"><span className="sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {supplies.map((row) => {
+                                        const { position: p, market: m } = row;
+                                        return (
+                                            <tr key={m.symbol}>
+                                                <th scope="row" className="font-semibold">
+                                                    <span className="flex items-center gap-2.5">
+                                                        <TokenIcon symbol={m.symbol} size="sm" />
+                                                        {m.symbol}
+                                                    </span>
+                                                </th>
+                                                <td className="font-data tabular-nums">
+                                                    {formatAmount(p.suppliedAmount)}
+                                                    <div className="text-xs text-ink-muted">{formatUsdValue(p.suppliedAmount, m)}</div>
+                                                </td>
+                                                <td className="font-data text-earn">{formatPercentage(m.supplyAPY)}</td>
+                                                <td>
+                                                    <button
+                                                        type="button"
+                                                        role="switch"
+                                                        aria-checked={p.isCollateral}
+                                                        aria-label={`Use ${m.symbol} as collateral`}
+                                                        disabled={isPending}
+                                                        onClick={() => toggleCollateral(row)}
+                                                        className="inline-flex h-11 w-[52px] cursor-pointer items-center focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
+                                                    >
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className={cn(
+                                                                'flex h-6 w-11 items-center rounded-full p-[3px] transition-colors',
+                                                                p.isCollateral ? 'justify-end bg-ink' : 'justify-start bg-line-strong'
+                                                            )}
+                                                        >
+                                                            <span className="h-[18px] w-[18px] rounded-full bg-white" />
+                                                        </span>
+                                                    </button>
+                                                </td>
+                                                <td>
+                                                    <div className="flex justify-end gap-2">
+                                                        <button type="button" className="btn-ledger" onClick={() => openAction(m, 'withdraw')}>
+                                                            Withdraw
+                                                        </button>
+                                                        <button type="button" className="btn-ledger" onClick={() => openAction(m, 'supply')}>
+                                                            Supply
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                        <p className="border-t border-line px-4 py-3 text-[13px] text-ink-muted">
+                            Collateral backs your loans. Turning it off shortens your safety runway; you see the new figure before
+                            you confirm.
+                        </p>
+                    </section>
+                )}
+
+                {borrows.length > 0 && (
+                    <section aria-labelledby="borrowed-title" className="ledger-card min-w-0 flex-[1_1_440px] self-start">
+                        <h2 id="borrowed-title" className="px-4 pb-1.5 pt-4 font-display text-lg font-semibold">
+                            Borrowed{' '}
+                            <span className="font-data text-sm font-normal text-ink-muted">{formatCurrency(health.totalDebtUSD)}</span>
+                        </h2>
+                        <div className="overflow-x-auto">
+                            <table className="ledger-table min-w-[440px]">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Asset</th>
+                                        <th scope="col">Debt</th>
+                                        <th scope="col">APY</th>
+                                        <th scope="col"><span className="sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {borrows.map(({ position: p, market: m }) => (
+                                        <tr key={m.symbol}>
+                                            <th scope="row" className="font-semibold">
+                                                <span className="flex items-center gap-2.5">
+                                                    <TokenIcon symbol={m.symbol} size="sm" />
+                                                    {m.symbol}
+                                                </span>
+                                            </th>
+                                            <td className="font-data tabular-nums">
+                                                {formatAmount(p.borrowedAmount)}
+                                                <div className="text-xs text-ink-muted">{formatUsdValue(p.borrowedAmount, m)}</div>
+                                            </td>
+                                            <td className="font-data text-owe">{formatPercentage(m.borrowAPY)}</td>
+                                            <td>
+                                                <div className="flex justify-end gap-2">
+                                                    <button type="button" className="btn-ledger btn-ledger-primary" onClick={() => openAction(m, 'repay')}>
+                                                        Repay
+                                                    </button>
+                                                    <button type="button" className="btn-ledger" onClick={() => openAction(m, 'borrow')}>
+                                                        Borrow
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
+            </div>
+
+            {mode === 'pro' && rows.length > 0 && (
+                <section aria-labelledby="risk-title" className="ledger-card flex flex-col gap-4 p-6">
+                    <h2 id="risk-title" className="font-display text-lg font-semibold">
+                        Risk details
+                    </h2>
+                    <dl className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-6 gap-y-4">
+                        <Stat label="Health factor">{hasDebt ? health.healthFactor.toFixed(2) : '—'}</Stat>
+                        <Stat label="Current LTV / max LTV">
+                            {formatPercentage(ltv)} / {formatPercentage(maxLtv)}
+                        </Stat>
+                        <Stat label={health.liquidationAsset ? `${health.liquidationAsset} liquidation price, other prices fixed` : 'Liquidation price'}>
+                            {health.liquidationPrice !== undefined ? formatCurrency(health.liquidationPrice) : '—'}
+                        </Stat>
+                        <Stat label="Rewards">
+                            <span className="font-sans text-[15px]">QuickLend points, launching soon</span>
+                        </Stat>
+                    </dl>
+                </section>
+            )}
+        </PageShell>
+    );
 }

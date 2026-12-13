@@ -7,33 +7,35 @@ import { LayoutDashboard, TrendingUp, Wallet, History } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
-  { icon: LayoutDashboard, label: 'Dashboard', href: '/' },
+  { icon: LayoutDashboard, label: 'Home', href: '/' },
   { icon: TrendingUp, label: 'Markets', href: '/markets' },
   { icon: Wallet, label: 'Portfolio', href: '/portfolio' },
   { icon: History, label: 'History', href: '/history' },
 ];
 
+/** Phone navigation; the top bar takes over from the md breakpoint. */
 export const BottomNav: React.FC = () => {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden glass-panel border-t border-white/5 flex items-center justify-around px-2 py-2 safe-area-pb">
+    <nav
+      aria-label="Main"
+      className="safe-area-pb fixed bottom-0 left-0 right-0 z-50 grid grid-cols-4 border-t border-line bg-card px-2 pb-2.5 pt-1.5 md:hidden"
+    >
       {NAV_ITEMS.map(({ icon: Icon, label, href }) => {
         const isActive = pathname === href;
         return (
           <Link
             key={href}
             href={href}
+            aria-current={isActive ? 'page' : undefined}
             className={cn(
-              'flex flex-col items-center gap-1 flex-1 py-1 rounded-xl transition-colors',
-              isActive ? 'text-[#FFB800]' : 'text-gray-500 hover:text-gray-300'
+              'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink',
+              isActive ? 'font-semibold text-ink' : 'font-medium text-ink-muted'
             )}
           >
-            <Icon size={22} />
-            <span className="text-[10px] font-medium leading-none">{label}</span>
-            {isActive && (
-              <span className="w-1 h-1 rounded-full bg-[#FFB800]" />
-            )}
+            <Icon size={20} aria-hidden="true" className={isActive ? 'text-earn' : undefined} />
+            {label}
           </Link>
         );
       })}

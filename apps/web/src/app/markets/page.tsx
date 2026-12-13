@@ -1,149 +1,129 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Sidebar } from '@/components/organisms/Sidebar';
-import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
-import { Navbar } from '@/components/organisms/Navbar';
-import { MarketsTable } from '@/components/organisms/MarketsTable';
-import { ActionCard } from '@/components/organisms/ActionCard';
-import { GlassCard } from '@/components/atoms/GlassCard';
-import { useMarkets } from '@/hooks/useMarkets';
-import { useUserPositions } from '@/hooks/useUserPositions';
-import { useActionModal } from '@/hooks/useActionModal';
 import { Skeleton } from '@/components/atoms/Skeleton';
+import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
+import type { ActionType } from '@/components/organisms/ActionCard';
+import { ActionCardHost } from '@/components/organisms/ActionCardHost';
+import { MarketsTable } from '@/components/organisms/MarketsTable';
+import { PageShell } from '@/components/organisms/PageShell';
+import { RateCurveCard } from '@/components/organisms/RateCurveCard';
+import { useSettings } from '@/contexts/SettingsContext';
+import { useActionModal } from '@/hooks/useActionModal';
+import { useMarkets, type MarketData } from '@/hooks/useMarkets';
+import { useUserPositions } from '@/hooks/useUserPositions';
+import { useWallet } from '@/hooks/useWallet';
 import { formatCurrency } from '@/lib/utils';
-import { motion } from 'framer-motion';
-import { Search, ShieldCheck } from 'lucide-react';
+
+const Tile: React.FC<{ label: string; value: string; note: string; isLoading: boolean }> = ({ label, value, note, isLoading }) => (
+    <div className="ledger-card flex-[1_1_220px] px-5 py-4">
+        <div className="text-sm text-ink-muted">{label}</div>
+        {isLoading ? (
+            <Skeleton className="my-1 h-8 w-32 bg-line" />
+        ) : (
+            <div className="font-data text-[26px] font-medium tabular-nums">{value}</div>
+        )}
+        <div className="text-[13px] text-ink-muted">{note}</div>
+    </div>
+);
 
 export default function MarketsPage() {
-  const { markets, isLoading } = useMarkets();
-  const { positions: userPositions } = useUserPositions();
-  const [searchTerm, setSearchTerm] = useState('');
-  const {
-    selectedAsset,
-    setSelectedAsset,
-    healthData,
-    handleAction,
-    calculateProjectedHF,
-    calculateProjectedLiquidationPrice,
-    getMaxAmount,
-    getBlockedReason,
-  } = useActionModal(markets, userPositions);
+    const { markets, isLoading } = useMarkets();
+    const { positions: userPositions, isConnected } = useUserPositions();
+    const { openConnectModal } = useWallet();
+    const { settings } = useSettings();
+    const mode = settings.viewMode;
+    const modal = useActionModal(markets, userPositions);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [curveSymbol, setCurveSymbol] = useState<string | null>(null);
 
-  // Market Stats
-  const totalMarketSize = markets.reduce((acc, m) => acc + (m.totalSupplied * m.price), 0);
-  const totalAvailable = markets.reduce((acc, m) => acc + ((m.availableLiquidity || 0) * m.price), 0);
-  const totalBorrows = markets.reduce((acc, m) => acc + (m.totalBorrowed * m.price), 0);
+    // USD totals only count markets with a readable price; the warning above names the others.
+    const priced = markets.filter((m) => m.priceAvailable);
+    const usd = (pick: (m: MarketData) => number) => priced.reduce((sum, m) => sum + pick(m) * m.price, 0);
+    const supplied = usd((m) => m.totalSupplied);
+    const borrowed = usd((m) => m.totalBorrowed);
+    const available = usd((m) => m.availableLiquidity);
 
-  // Filter Markets
-  const filteredMarkets = markets.filter(m =>
-    m.symbol.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+    const query = searchTerm.trim().toLowerCase();
+    const filtered = markets.filter((m) => m.symbol.toLowerCase().includes(query));
+    const curveMarket = markets.find((m) => m.symbol === curveSymbol) ?? markets[0];
 
-  return (
-    <>
-      <Sidebar />
-      <main className="flex-1 md:ml-64 p-6 md:p-12 overflow-y-auto">
-        <Navbar />
+    const openAction = (asset: MarketData, action: ActionType) => {
+        if (!isConnected) {
+            openConnectModal?.();
+            return;
+        }
+        modal.setSelectedAsset({ asset, action });
+    };
 
-        <PriceFeedWarning markets={markets} />
-
-        {/* Market Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
-          <GlassCard className="flex flex-col justify-center">
-            <div className="text-gray-400 text-sm mb-1">Total Market Size</div>
-            {isLoading ? (
-              <Skeleton className="h-9 w-32 mt-1" />
-            ) : (
-              <div className="text-3xl font-mono font-bold text-white">
-                {formatCurrency(totalMarketSize)}
-              </div>
-            )}
-          </GlassCard>
-          <GlassCard className="flex flex-col justify-center">
-            <div className="text-gray-400 text-sm mb-1">Total Available</div>
-            {isLoading ? (
-              <Skeleton className="h-9 w-32 mt-1" />
-            ) : (
-              <div className="text-3xl font-mono font-bold text-[#00C6FF]">
-                {formatCurrency(totalAvailable)}
-              </div>
-            )}
-          </GlassCard>
-          <GlassCard className="flex flex-col justify-center">
-            <div className="text-gray-400 text-sm mb-1">Total Borrows</div>
-            {isLoading ? (
-              <Skeleton className="h-9 w-32 mt-1" />
-            ) : (
-              <div className="text-3xl font-mono font-bold text-[#FFB800]">
-                {formatCurrency(totalBorrows)}
-              </div>
-            )}
-          </GlassCard>
-        </div>
-
-        {/* Trust Signal */}
-        <GlassCard className="flex items-center justify-between mb-8 py-3 px-5">
-          <div className="flex items-center gap-2 text-sm text-gray-400">
-            <ShieldCheck size={16} className="text-[#42e695]" />
-            <span className="font-medium text-white">Non-Custodial</span>
-            <span className="text-gray-600">·</span>
-            <span className="font-medium text-white">Open Source</span>
-            <span className="text-gray-600">·</span>
-            <span>Your keys, your crypto</span>
-          </div>
-          <div className="text-sm text-gray-400">
-            TVL:{' '}
-            {isLoading ? (
-              <Skeleton className="inline-block h-4 w-16 align-middle" />
-            ) : (
-              <span className="font-mono font-bold text-white">{formatCurrency(totalMarketSize)}</span>
-            )}
-          </div>
-        </GlassCard>
-
-        {/* Search & Filter */}
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
-          <div className="relative flex-1">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
-            <input
-              type="text"
-              placeholder="Search assets..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full glass-input rounded-xl pl-12 pr-4 py-3"
-            />
-          </div>
-        </div>
-
-        {/* Markets Table */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+    return (
+        <PageShell
+            title="Markets"
+            description="Every asset you can supply or borrow. Rates are variable and move with how much of each pool is in use."
+            actions={
+                <div className="flex w-full flex-col gap-1.5 sm:w-[300px]">
+                    <label htmlFor="market-search" className="text-sm font-medium">
+                        Search assets
+                    </label>
+                    <input
+                        id="market-search"
+                        type="search"
+                        placeholder="USDC, WETH…"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="h-11 rounded-[10px] border border-line-strong bg-card px-3.5 text-[15px] text-ink placeholder:text-ink-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    />
+                </div>
+            }
+            overlays={<ActionCardHost modal={modal} />}
         >
-          <MarketsTable
-            markets={filteredMarkets}
-            onSelectAsset={(asset) => setSelectedAsset({ asset, action: 'supply' })}
-          />
-        </motion.div>
-      </main>
+            <PriceFeedWarning markets={markets} />
 
-      {/* Action Modal */}
-      {selectedAsset && (
-        <ActionCard
-          asset={selectedAsset.asset}
-          action={selectedAsset.action}
-          currentHealthFactor={healthData.healthFactor}
-          maxAmount={getMaxAmount()}
-          onClose={() => setSelectedAsset(null)}
-          onConfirm={handleAction}
-          calculateProjectedHealthFactor={(amount, action) => calculateProjectedHF(amount, action, selectedAsset.asset)}
-          currentLiquidationPrice={healthData.liquidationPrice}
-          calculateProjectedLiquidationPrice={(amount, action) => calculateProjectedLiquidationPrice(amount, action, selectedAsset.asset)}
-          getBlockedReason={getBlockedReason}
-        />
-      )}
-    </>
-  );
+            <section aria-label="Protocol totals" className="flex flex-wrap gap-5">
+                <Tile label="Total market size" value={formatCurrency(supplied)} note={`Supplied across ${markets.length} markets`} isLoading={isLoading} />
+                <Tile label="Total available" value={formatCurrency(available)} note="Ready to borrow or withdraw" isLoading={isLoading} />
+                <Tile
+                    label="Total borrows"
+                    value={formatCurrency(borrowed)}
+                    note={supplied > 0 ? `${Math.round((borrowed / supplied) * 100)}% of supplied funds in use` : 'Nothing borrowed yet'}
+                    isLoading={isLoading}
+                />
+            </section>
+
+            <section aria-labelledby="markets-list-title" className="ledger-card">
+                <h2 id="markets-list-title" className="sr-only">
+                    All markets
+                </h2>
+                {isLoading ? (
+                    <div role="status" className="flex flex-col gap-3 p-5">
+                        <span className="sr-only">Loading markets</span>
+                        <Skeleton className="h-10 w-full bg-line" />
+                        <Skeleton className="h-10 w-full bg-line" />
+                        <Skeleton className="h-10 w-full bg-line" />
+                    </div>
+                ) : filtered.length === 0 ? (
+                    <p className="p-8 text-center text-ink-muted">
+                        {markets.length === 0 ? 'No markets are listed on this network yet.' : `No markets match “${searchTerm}”.`}
+                    </p>
+                ) : (
+                    <MarketsTable
+                        mode={mode}
+                        markets={filtered}
+                        onAction={openAction}
+                        curveSymbol={curveMarket?.symbol}
+                        onShowCurve={(m) => setCurveSymbol(m.symbol)}
+                    />
+                )}
+            </section>
+
+            {mode === 'simple' ? (
+                <p className="max-w-[70ch] text-[15px] text-ink-muted">
+                    “You earn” is the yearly rate for supplying. “You pay” is the yearly rate for borrowing. Switch to Pro for
+                    prices, utilization, risk parameters and rate curves.
+                </p>
+            ) : (
+                curveMarket && <RateCurveCard market={curveMarket} />
+            )}
+        </PageShell>
+    );
 }

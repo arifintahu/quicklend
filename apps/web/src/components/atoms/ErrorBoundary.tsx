@@ -27,19 +27,17 @@ export class ErrorBoundary extends React.Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-black p-8">
-          <div className="text-center max-w-md">
-            <div className="w-16 h-16 rounded-full bg-[#FF4B4B]/10 flex items-center justify-center mx-auto mb-6">
-              <span className="text-[#FF4B4B] text-3xl">!</span>
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-2">Something went wrong</h2>
-            <p className="text-gray-400 mb-2">Your funds are safe.</p>
-            <p className="text-sm text-gray-500 mb-6">
+        <div role="alert" className="flex min-h-screen w-full items-center justify-center bg-paper p-8 text-ink">
+          <div className="ledger-card flex max-w-md flex-col items-start gap-3 p-7">
+            <h2 className="font-display text-2xl font-semibold">Something went wrong</h2>
+            <p className="font-semibold">Your funds are safe.</p>
+            <p className="text-sm text-ink-muted">
               An unexpected error occurred in the interface. Your on-chain positions are unaffected.
             </p>
             <button
+              type="button"
               onClick={() => window.location.reload()}
-              className="px-6 py-3 bg-gradient-to-r from-[#00C6FF] to-[#0072FF] text-white font-medium rounded-xl hover:opacity-90 transition-opacity"
+              className="btn-ledger btn-ledger-primary"
             >
               Reload Page
             </button>

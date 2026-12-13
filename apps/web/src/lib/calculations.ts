@@ -131,6 +131,49 @@ export const collateralRunway = (healthFactor: number): number =>
 export const healthFactorAfterDrop = (healthFactor: number, drop: number): number =>
     healthFactor * (1 - Math.min(1, Math.max(0, drop)));
 
+/** A market's kinked rate curve; annual rates as decimals (APR). */
+export interface RateCurve {
+    baseRate: number;
+    slope1: number;
+    slope2: number;
+    /** Utilization (0..1] where the curve kinks. */
+    optimalUtilization: number;
+}
+
+/** Borrow APR at a utilization, mirroring InterestRateModel.getBorrowRate. */
+export const borrowRateAt = (u: number, curve: RateCurve): number => {
+    const used = Math.min(1, Math.max(0, u));
+    const { baseRate, slope1, slope2, optimalUtilization: kink } = curve;
+    if (used <= kink) return baseRate + (used * slope1) / kink;
+    return baseRate + slope1 + ((used - kink) * slope2) / (1 - kink);
+};
+
+export interface CollateralToggleImpact {
+    hasDebt: boolean;
+    /** Health factor after the toggle. */
+    healthFactor: number;
+    /** False when the contract would reject it: debt above the borrow limit (LTV) afterwards. */
+    allowed: boolean;
+}
+
+/** Effect of turning collateral off for `symbol`. Mirrors LendingPool: the check uses LTV, not the liquidation threshold. */
+export const collateralToggleImpact = (
+    markets: MarketData[],
+    positions: UserPosition[],
+    symbol: string
+): CollateralToggleImpact => {
+    const after = calculateHealthFactor(
+        markets,
+        positions.map((p) => (p.symbol === symbol ? { ...p, isCollateral: false } : p))
+    );
+    const hasDebt = positions.some((p) => p.borrowedAmount > 0);
+    return {
+        hasDebt,
+        healthFactor: after.healthFactor,
+        allowed: !hasDebt || after.totalDebtUSD <= after.borrowLimitUSD,
+    };
+};
+
 /** Share of a market's supply that is lent out. */
 export const utilization = (market: Pick<MarketData, 'totalSupplied' | 'totalBorrowed'>): number =>
     market.totalSupplied > 0 ? market.totalBorrowed / market.totalSupplied : 0;

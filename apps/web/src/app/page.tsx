@@ -4,10 +4,11 @@ import React, { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
 import { AccountSummary } from '@/components/organisms/AccountSummary';
-import { ActionCard, type ActionType } from '@/components/organisms/ActionCard';
-import { AppHeader } from '@/components/organisms/AppHeader';
+import type { ActionType } from '@/components/organisms/ActionCard';
+import { ActionCardHost } from '@/components/organisms/ActionCardHost';
 import { FaucetCard } from '@/components/organisms/FaucetCard';
 import { MarketActions } from '@/components/organisms/MarketActions';
+import { PageShell } from '@/components/organisms/PageShell';
 import { PositionsList } from '@/components/organisms/PositionsList';
 import { RunwayCard } from '@/components/organisms/RunwayCard';
 import { WelcomeModal } from '@/components/organisms/WelcomeModal';
@@ -24,16 +25,8 @@ export default function Dashboard() {
     const { openConnectModal } = useWallet();
     const { settings } = useSettings();
     const mode = settings.viewMode;
-    const {
-        selectedAsset,
-        setSelectedAsset,
-        healthData,
-        handleAction,
-        calculateProjectedHF,
-        calculateProjectedLiquidationPrice,
-        getMaxAmount,
-        getBlockedReason,
-    } = useActionModal(markets, userPositions);
+    const modal = useActionModal(markets, userPositions);
+    const { setSelectedAsset, healthData } = modal;
 
     const [showWelcome, setShowWelcome] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -69,56 +62,41 @@ export default function Dashboard() {
     };
 
     return (
-        <div className="min-h-screen min-w-0 flex-1 bg-paper text-ink">
-            <AppHeader />
+        <PageShell
+            title="Dashboard"
+            overlays={
+                <>
+                    <ActionCardHost modal={modal} />
+                    <AnimatePresence>
+                        {showWelcome && <WelcomeModal onClose={handleCloseWelcome} />}
+                    </AnimatePresence>
+                </>
+            }
+        >
+            <PriceFeedWarning markets={markets} />
+            {isConnected && <FaucetCard markets={markets} />}
 
-            <main className="mx-auto flex max-w-[1240px] flex-col gap-8 px-4 pb-16 pt-8 md:px-6">
-                <h1 className="sr-only">Dashboard</h1>
-
-                <PriceFeedWarning markets={markets} tone="light" />
-                {isConnected && <FaucetCard markets={markets} />}
-
-                <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-                    <RunwayCard
-                        mode={mode}
-                        isLoading={isLoading}
-                        isConnected={isConnected}
-                        hasSupply={hasSupply}
-                        hasDebt={hasDebt}
-                        healthFactor={healthData.healthFactor}
-                        health={healthData}
-                        collateral={collateral}
-                        onConnect={openConnectModal}
-                        onSupplyFirst={bestSupply ? () => openAction(bestSupply, 'supply') : undefined}
-                    />
-                    <AccountSummary health={healthData} isConnected={isConnected} isLoading={isLoading} />
-                </div>
-
-                {isConnected && (
-                    <PositionsList mode={mode} positions={userPositions} markets={markets} onAction={openAction} />
-                )}
-
-                <MarketActions mode={mode} markets={markets} onAction={openAction} />
-            </main>
-
-            {selectedAsset && (
-                <ActionCard
-                    asset={selectedAsset.asset}
-                    action={selectedAsset.action}
-                    currentHealthFactor={healthData.healthFactor}
-                    maxAmount={getMaxAmount()}
-                    onClose={() => setSelectedAsset(null)}
-                    onConfirm={handleAction}
-                    calculateProjectedHealthFactor={(amount, action) => calculateProjectedHF(amount, action, selectedAsset.asset)}
-                    currentLiquidationPrice={healthData.liquidationPrice}
-                    calculateProjectedLiquidationPrice={(amount, action) => calculateProjectedLiquidationPrice(amount, action, selectedAsset.asset)}
-                    getBlockedReason={getBlockedReason}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <RunwayCard
+                    mode={mode}
+                    isLoading={isLoading}
+                    isConnected={isConnected}
+                    hasSupply={hasSupply}
+                    hasDebt={hasDebt}
+                    healthFactor={healthData.healthFactor}
+                    health={healthData}
+                    collateral={collateral}
+                    onConnect={openConnectModal}
+                    onSupplyFirst={bestSupply ? () => openAction(bestSupply, 'supply') : undefined}
                 />
+                <AccountSummary health={healthData} isConnected={isConnected} isLoading={isLoading} />
+            </div>
+
+            {isConnected && (
+                <PositionsList mode={mode} positions={userPositions} markets={markets} onAction={openAction} />
             )}
 
-            <AnimatePresence>
-                {showWelcome && <WelcomeModal onClose={handleCloseWelcome} />}
-            </AnimatePresence>
-        </div>
+            <MarketActions mode={mode} markets={markets} onAction={openAction} />
+        </PageShell>
     );
 }

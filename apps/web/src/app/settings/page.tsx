@@ -1,134 +1,134 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Sidebar } from '@/components/organisms/Sidebar';
-import { Navbar } from '@/components/organisms/Navbar';
-import { GlassCard } from '@/components/atoms/GlassCard';
-import { useSettings } from '@/contexts/SettingsContext';
-import { motion } from 'framer-motion';
-import { Bell, Globe, ShieldAlert, Zap } from 'lucide-react';
+import { PageShell } from '@/components/organisms/PageShell';
+import { useSettings, type ViewMode } from '@/contexts/SettingsContext';
+import { cn } from '@/lib/utils';
 
-// Simple Toggle Component
-const Toggle = ({ checked, onChange }: { checked: boolean; onChange: () => void }) => (
-    <button 
+const LANGUAGES = ['English', 'Spanish', 'French', 'Chinese'];
+const CURRENCIES = ['USD', 'EUR', 'GBP'] as const;
+const MODES: { value: ViewMode; label: string; note: string }[] = [
+    { value: 'simple', label: 'Simple', note: 'Plain words, fewer figures. Good if you are new to DeFi.' },
+    { value: 'pro', label: 'Pro', note: 'Every risk parameter, full tables and rate curves.' },
+];
+
+const Segmented = <T extends string>({ label, value, options, onChange }: {
+    label: string;
+    value: T;
+    options: readonly { value: T; label: string }[];
+    onChange: (v: T) => void;
+}) => (
+    <div role="group" aria-label={label} className="flex rounded-[10px] border border-line bg-paper p-[3px]">
+        {options.map((o) => (
+            <button
+                key={o.value}
+                type="button"
+                aria-pressed={value === o.value}
+                onClick={() => onChange(o.value)}
+                className={cn(
+                    'min-h-10 cursor-pointer rounded-lg px-4 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                    value === o.value ? 'bg-ink text-white' : 'text-ink-muted hover:text-ink'
+                )}
+            >
+                {o.label}
+            </button>
+        ))}
+    </div>
+);
+
+const Switch: React.FC<{ label: string; checked: boolean; onChange: () => void }> = ({ label, checked, onChange }) => (
+    <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
         onClick={onChange}
-        className={`w-12 h-6 rounded-full p-1 transition-colors duration-200 relative ${checked ? 'bg-[#00C6FF]' : 'bg-gray-700'}`}
+        className="inline-flex h-11 w-[52px] shrink-0 cursor-pointer items-center focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
-        <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform duration-200 ${checked ? 'translate-x-6' : 'translate-x-0'}`} />
+        <span
+            aria-hidden="true"
+            className={cn('flex h-6 w-11 items-center rounded-full p-[3px] transition-colors', checked ? 'justify-end bg-ink' : 'justify-start bg-line-strong')}
+        >
+            <span className="h-[18px] w-[18px] rounded-full bg-white" />
+        </span>
     </button>
 );
 
-const LANGUAGES = ['English', 'Spanish', 'French', 'Chinese'];
+const Row: React.FC<{ title: string; note: string; children: React.ReactNode }> = ({ title, note, children }) => (
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line py-4 first:border-t-0 first:pt-0 last:pb-0">
+        <div className="min-w-0 flex-[1_1_260px]">
+            <div className="font-semibold">{title}</div>
+            <div className="text-sm text-ink-muted">{note}</div>
+        </div>
+        {children}
+    </div>
+);
 
 export default function SettingsPage() {
-  const { settings, updateSettings } = useSettings();
+    const { settings, updateSettings } = useSettings();
+    const [notifications, setNotifications] = useState({ liquidation: true, apySpikes: false });
 
-  const [notifications, setNotifications] = useState({
-      liquidation: true,
-      apySpikes: false,
-      newsletter: true
-  });
+    return (
+        <PageShell title="Settings" description="How QuickLend looks and talks to you. Saved in this browser.">
+            <div className="flex max-w-3xl flex-col gap-6">
+                <section aria-labelledby="view-title" className="ledger-card p-6">
+                    <h2 id="view-title" className="mb-4 font-display text-lg font-semibold">
+                        View
+                    </h2>
+                    <Row title="Mode" note={MODES.find((m) => m.value === settings.viewMode)?.note ?? ''}>
+                        <Segmented label="Mode" value={settings.viewMode} options={MODES} onChange={(v) => updateSettings({ viewMode: v })} />
+                    </Row>
+                </section>
 
-  return (
-    <>
-      <Sidebar />
-      <main className="flex-1 md:ml-64 p-6 md:p-12 overflow-y-auto">
-        <Navbar />
-        
-        <div className="max-w-3xl mx-auto space-y-8">
-            {/* Preferences */}
-            <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-            >
-                <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-                    <Globe size={20} className="text-[#00C6FF]" />
-                    Global Preferences
-                </h3>
-                <GlassCard className="space-y-6">
-                    <div className="flex justify-between items-center">
-                        <div>
-                            <div className="font-bold">Display Currency</div>
-                            <div className="text-sm text-gray-400">Select your preferred currency for display</div>
-                        </div>
-                        <div className="flex bg-black/20 p-1 rounded-lg">
-                            {(['USD', 'EUR', 'GBP'] as const).map((c) => (
-                                <button
-                                    key={c}
-                                    onClick={() => updateSettings({ currency: c })}
-                                    className={`px-4 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer ${settings.currency === c ? 'bg-[#00C6FF] text-white' : 'text-gray-400 hover:text-white'}`}
-                                >
-                                    {c}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="h-px bg-white/5" />
-                    <div className="flex justify-between items-center">
-                        <div>
-                            <div className="font-bold">Language</div>
-                            <div className="text-sm text-gray-400">Platform language</div>
-                        </div>
+                <section aria-labelledby="prefs-title" className="ledger-card p-6">
+                    <h2 id="prefs-title" className="mb-4 font-display text-lg font-semibold">
+                        Preferences
+                    </h2>
+                    <Row title="Display currency" note="Select your preferred currency for display">
+                        <Segmented
+                            label="Display currency"
+                            value={settings.currency}
+                            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+                            onChange={(c) => updateSettings({ currency: c })}
+                        />
+                    </Row>
+                    <Row title="Language" note="Platform language">
+                        <label htmlFor="language" className="sr-only">
+                            Language
+                        </label>
                         <select
+                            id="language"
                             value={settings.language}
                             onChange={(e) => updateSettings({ language: e.target.value })}
-                            className="bg-black/20 border border-white/10 rounded-lg px-4 py-2 text-sm focus:outline-none focus:border-[#00C6FF] cursor-pointer"
+                            className="h-11 cursor-pointer rounded-[10px] border border-line-strong bg-card px-3 text-sm text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
                         >
                             {LANGUAGES.map((lang) => (
                                 <option key={lang}>{lang}</option>
                             ))}
                         </select>
-                    </div>
-                </GlassCard>
-            </motion.div>
+                    </Row>
+                </section>
 
-            {/* Notifications */}
-            <motion.div 
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3 }}
-            >
-                <h3 className="text-xl font-bold mb-4 flex items-center gap-2">
-                    <Bell size={20} className="text-[#FFB800]" />
-                    Notifications
-                </h3>
-                <GlassCard className="space-y-6">
-                    <div className="flex justify-between items-center">
-                        <div className="flex gap-3">
-                            <div className="w-10 h-10 rounded-full bg-[#FF4B4B]/10 flex items-center justify-center text-[#FF4B4B]">
-                                <ShieldAlert size={20} />
-                            </div>
-                            <div>
-                                <div className="font-bold">Liquidation Risk</div>
-                                <div className="text-sm text-gray-400">Alert when Health Factor drops below 1.5</div>
-                            </div>
-                        </div>
-                        <Toggle 
-                            checked={notifications.liquidation} 
-                            onChange={() => setNotifications({...notifications, liquidation: !notifications.liquidation})} 
+                <section aria-labelledby="notify-title" className="ledger-card p-6">
+                    <h2 id="notify-title" className="mb-4 font-display text-lg font-semibold">
+                        Notifications
+                    </h2>
+                    <Row title="Liquidation risk" note="Alert when Health Factor drops below 1.5">
+                        <Switch
+                            label="Liquidation risk alerts"
+                            checked={notifications.liquidation}
+                            onChange={() => setNotifications((n) => ({ ...n, liquidation: !n.liquidation }))}
                         />
-                    </div>
-                    
-                    <div className="flex justify-between items-center">
-                        <div className="flex gap-3">
-                            <div className="w-10 h-10 rounded-full bg-[#42e695]/10 flex items-center justify-center text-[#42e695]">
-                                <Zap size={20} />
-                            </div>
-                            <div>
-                                <div className="font-bold">APY Spikes</div>
-                                <div className="text-sm text-gray-400">Alert when Supply APY exceeds 10%</div>
-                            </div>
-                        </div>
-                        <Toggle 
-                            checked={notifications.apySpikes} 
-                            onChange={() => setNotifications({...notifications, apySpikes: !notifications.apySpikes})} 
+                    </Row>
+                    <Row title="APY spikes" note="Alert when Supply APY exceeds 10%">
+                        <Switch
+                            label="APY spike alerts"
+                            checked={notifications.apySpikes}
+                            onChange={() => setNotifications((n) => ({ ...n, apySpikes: !n.apySpikes }))}
                         />
-                    </div>
-                </GlassCard>
-            </motion.div>
-        </div>
-      </main>
-    </>
-  );
+                    </Row>
+                </section>
+            </div>
+        </PageShell>
+    );
 }

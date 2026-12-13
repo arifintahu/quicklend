@@ -5,6 +5,8 @@ import {
     healthFactorAfterDrop,
     healthZone,
     utilization,
+    borrowRateAt,
+    collateralToggleImpact,
 } from '../calculations';
 import type { MarketData } from '@/hooks/useMarkets';
 import type { UserPosition } from '@/hooks/useUserPositions';
@@ -420,5 +422,64 @@ describe('utilization', () => {
 
     it('is 0 for an empty market', () => {
         expect(utilization({ ...mockMarkets[0], totalSupplied: 0, totalBorrowed: 0 })).toBe(0);
+    });
+});
+
+describe('borrowRateAt', () => {
+    // base 0.8%, slope1 6%, slope2 60%, kink 90% (mirrors InterestRateModel.getBorrowRate)
+    const curve = { baseRate: 0.008, slope1: 0.06, slope2: 0.6, optimalUtilization: 0.9 };
+
+    it('rises along slope 1 up to the kink', () => {
+        expect(borrowRateAt(0, curve)).toBeCloseTo(0.008, 12);
+        expect(borrowRateAt(0.45, curve)).toBeCloseTo(0.038, 12);
+        expect(borrowRateAt(0.9, curve)).toBeCloseTo(0.068, 12);
+    });
+
+    it('rises along slope 2 above the kink', () => {
+        expect(borrowRateAt(0.95, curve)).toBeCloseTo(0.368, 12);
+        expect(borrowRateAt(1, curve)).toBeCloseTo(0.668, 12);
+    });
+
+    it('clamps utilization to 0..1', () => {
+        expect(borrowRateAt(1.5, curve)).toBeCloseTo(0.668, 12);
+        expect(borrowRateAt(-1, curve)).toBeCloseTo(0.008, 12);
+    });
+
+    it('handles a kink at 100%', () => {
+        expect(borrowRateAt(1, { ...curve, optimalUtilization: 1 })).toBeCloseTo(0.068, 12);
+    });
+});
+
+describe('collateralToggleImpact', () => {
+    const weth = mockMarkets.find((m) => m.symbol === 'WETH')!;
+    const wbtc = mockMarkets.find((m) => m.symbol === 'WBTC')!;
+    const wethPos: UserPosition = { asset: weth.asset, symbol: 'WETH', suppliedAmount: 2, borrowedAmount: 0, isCollateral: true }; // $5,000, limit $3,750
+    const wbtcPos: UserPosition = { asset: wbtc.asset, symbol: 'WBTC', suppliedAmount: 0.1, borrowedAmount: 0, isCollateral: true }; // $4,500, limit $3,150
+    const debt = (usd: number): UserPosition => ({ asset: mockMarkets[0].asset, symbol: 'USDC', suppliedAmount: 0, borrowedAmount: usd, isCollateral: false });
+
+    it('is always allowed without debt', () => {
+        const r = collateralToggleImpact(mockMarkets, [wethPos], 'WETH');
+        expect(r.allowed).toBe(true);
+        expect(r.hasDebt).toBe(false);
+    });
+
+    it('is allowed while the debt stays within the remaining borrow limit', () => {
+        const r = collateralToggleImpact(mockMarkets, [wethPos, wbtcPos, debt(3000)], 'WBTC');
+        expect(r.allowed).toBe(true);
+        // WETH alone: 4000 weighted / 3000 debt
+        expect(r.healthFactor).toBeCloseTo(4000 / 3000, 10);
+    });
+
+    it('is blocked by LTV even when the health factor would stay above 1', () => {
+        // Without WBTC: limit $3,750 < debt $3,900, yet HF = 4000 / 3900 > 1
+        const r = collateralToggleImpact(mockMarkets, [wethPos, wbtcPos, debt(3900)], 'WBTC');
+        expect(r.healthFactor).toBeGreaterThan(1);
+        expect(r.allowed).toBe(false);
+    });
+
+    it('only changes the named asset', () => {
+        const r = collateralToggleImpact(mockMarkets, [wethPos, wbtcPos, debt(1000)], 'WETH');
+        // WBTC alone: 0.1 * 45000 * 0.75 = 3375 weighted
+        expect(r.healthFactor).toBeCloseTo(3.375, 10);
     });
 });
