@@ -30,10 +30,11 @@ export const AppHeader: React.FC = () => {
 
     return (
         <header className="border-b border-line">
-            <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 md:gap-x-8 md:px-6">
-                <Link href="/" className="flex items-center gap-2.5 font-display text-xl font-bold text-ink">
+            <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3 md:gap-x-8 md:px-6">
+                <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold text-ink md:gap-2.5 md:text-xl">
                     <RunwayMark />
-                    QuickLend
+                    {/* Narrow phones: the mark alone, so the header stays on one line with a wallet connected. */}
+                    <span className="max-[374px]:sr-only">QuickLend</span>
                 </Link>
 
                 <nav aria-label="Main" className="hidden flex-1 gap-1 md:flex">

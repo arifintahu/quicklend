@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Copy, ExternalLink, LogOut } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { appChain } from '@/lib/wagmi';
 
 interface WalletMenuProps {
@@ -60,10 +61,10 @@ export const WalletMenu: React.FC<WalletMenuProps> = ({ address, displayAddress,
                 aria-expanded={open}
                 aria-controls={panelId}
                 onClick={() => (open ? close(false) : setOpen(true))}
-                className="btn-ledger font-data"
+                className="btn-ledger font-data max-md:px-3"
             >
                 {displayAddress}
-                <ChevronDown size={16} aria-hidden="true" className={open ? 'rotate-180' : undefined} />
+                <ChevronDown size={16} aria-hidden="true" className={cn('max-md:hidden', open && 'rotate-180')} />
             </button>
             {open && (
                 <div
