@@ -75,11 +75,11 @@ export default function StatsSection() {
 
   return (
     <section aria-label="Protocol figures" className="border-y border-line bg-card">
-      <dl className="wrap grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-6 py-7">
+      <dl className="wrap grid grid-cols-2 gap-x-4 gap-y-[18px] py-5 md:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] md:gap-6 md:py-7">
         {items.map((item) => (
           <div key={item.label} className="flex flex-col-reverse">
-            <dt className="text-sm text-ink-muted">{item.label}</dt>
-            <dd className="font-data text-[30px] font-medium leading-tight">{item.value}</dd>
+            <dt className="text-[13px] text-ink-muted md:text-sm">{item.label}</dt>
+            <dd className="font-data text-[22px] font-medium leading-tight md:text-[30px]">{item.value}</dd>
           </div>
         ))}
       </dl>
