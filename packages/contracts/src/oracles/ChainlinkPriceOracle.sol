@@ -81,6 +81,8 @@ contract ChainlinkPriceOracle is IPriceOracle, Ownable2Step {
         if (updatedAt == 0 || updatedAt > block.timestamp) revert StalePrice();
         if (block.timestamp - updatedAt > cfg.heartbeat) revert StalePrice();
 
+        // casting to uint256 is safe because answer > 0 was checked above
+        // forge-lint: disable-next-line(unsafe-typecast)
         return uint256(answer) * 10 ** (18 - cfg.decimals);
     }
 

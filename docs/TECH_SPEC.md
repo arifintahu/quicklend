@@ -2,47 +2,62 @@
 
 ## 1. Smart Contract Architecture
 
-QuickLend is built on a modular, smart contract architecture with the following core components:
-
 | Contract | Role | Key Responsibility |
 | --- | --- | --- |
-| **LendingPool.sol** | Core Engine | Manages global state, logic for supply, borrow, repay, withdraw, and liquidations. Uses OpenZeppelin `ReentrancyGuard` and `Pausable`. |
-| **qToken.sol** | Yield Asset | ERC-20 token representing pool share; balance increases via interest accrual. |
-| **MockPriceOracle.sol** | Data Feed | Provides asset price feeds. Pluggable interface for Chainlink in production. |
-| **InterestRateModel.sol** | Logic | Stateless contract calculating borrow and supply rates using WAD arithmetic (Solady FixedPointMathLib). |
-| **UiPoolDataProvider.sol** | Helper | Read-only aggregator contract to batch market and user data for the frontend. |
+| **LendingPool.sol** | Core engine | All user entry points (supply, withdraw, borrow, repay, liquidate, collateral toggle) and all funds. `Ownable2Step`, `Pausable`, `ReentrancyGuard`. |
+| **qToken.sol** | Share token | One per market. Shares are minted on supply and burned on withdraw; their underlying value grows as interest accrues. Transfers call back the pool's health check. |
+| **ChainlinkPriceOracle.sol** | Prices | USD price in WAD from Chainlink feeds; staleness (heartbeat), sign and optional L2 sequencer checks. Feeds are write-once. |
+| **InterestRateModel.sol** | Rates | Kinked borrow curve with immutable parameters; one instance per market. |
+| **UiPoolDataProvider.sol** | Read helper | Batches market and user data for the UI; reports price 0 instead of reverting when a feed fails. |
+| **mocks/** | Testing | `MockERC20` (owner mint, rate-limited public faucet), `MockAggregatorV3`, `MockPriceOracle`. Local chains and testnets only. |
 
 ---
 
 ## 2. Data Structures & State
 
-### 2.1 Market Configuration
+### 2.1 Market
 
 ```solidity
 struct Market {
     bool isListed;
-    uint256 ltv;                 // Maximum borrowing power (e.g. 80%)
-    uint256 liqThreshold;        // Point at which liquidation triggers
-    uint256 liqBonus;            // Incentive for the liquidator
-    qToken qTokenAddress;        // The yield-bearing token for this market
-    uint256 totalSupplied;
-    uint256 totalBorrowed;
-    uint256 borrowIndex;         // Global borrow index for interest accrual
+    uint256 ltv;                       // max borrow power per unit of collateral (WAD)
+    uint256 liqThreshold;              // collateral weight for liquidation (WAD)
+    uint256 liqBonus;                  // liquidator bonus (WAD)
+    InterestRateModel interestRateModel;
+    qToken qTokenAddress;
+    uint256 totalSupplied;             // underlying owed to suppliers (principal + supplier interest)
+    uint256 totalBorrowed;             // = totalBorrowShares * borrowIndex, rounded up
+    uint256 borrowIndex;               // starts at 1e18
     uint256 lastUpdateTimestamp;
-    uint256 reserveFactor;       // Protocol fee on interest
+}
+
+struct MarketConfig {                  // owner-set limits
+    uint256 supplyCap;                 // underlying units, 0 = no cap
+    uint256 borrowCap;                 // underlying units, 0 = no cap
+    bool borrowFrozen;
 }
 ```
 
-### 2.2 User Configuration
+Other state: `totalBorrowShares[asset]`, `totalReserves[asset]`, `userBorrowShares[asset][user]`,
+`userCollateralEnabled[asset][user]`.
 
-Users can toggle specific assets as collateral to manage their risk:
+### 2.2 Accounting
 
-```solidity
-mapping(address => mapping(address => bool)) public userCollateralEnabled; // asset -> user -> isCollateral
-mapping(address => mapping(address => uint256)) public userBorrowShares;   // asset -> user -> borrow shares
-```
+- **Supply shares:** `shares = amount × (qTokenSupply + 1) / (totalSupplied + 1)`. The +1 virtual
+  share and asset stop a first depositor from setting an arbitrary exchange rate. `totalSupplied` is
+  internal accounting, so tokens sent straight to the pool don't change it.
+- **Debt:** `debt = userBorrowShares × borrowIndex`. On each accrual the index grows by
+  `rate × Δt / 1 year`. Interest is split: the reserve factor goes to `totalReserves`, the rest to
+  `totalSupplied`.
+- **Rounding** always favors the protocol: shares minted down, shares burned up, debt up, debt repaid down.
+- **Invariant** per asset: `cash + totalBorrowed >= totalSupplied + totalReserves`, checked by
+  the invariant tests.
 
-Collateral is auto-enabled on first deposit and can be toggled via `setCollateral(asset, enabled)`.
+### 2.3 User Configuration
+
+Collateral is enabled automatically on a user's first supply and can be toggled with
+`setUserUseReserveAsCollateral(asset, enabled)`. Disabling it is only allowed if the account stays
+within its LTV.
 
 ---
 
@@ -50,100 +65,130 @@ Collateral is auto-enabled on first deposit and can be toggled via `setCollatera
 
 | Parameter | Value | Description |
 |-----------|-------|-------------|
-| Base Rate | 2% | Minimum borrow rate at 0% utilization |
-| Slope | 10% | Rate increase per unit utilization |
-| Reserve Factor | 10% | Protocol fee on interest earnings |
-| Close Factor | 50% | Maximum debt repayable per liquidation |
-| Max Liquidation Bonus | 20% | Maximum bonus for liquidators |
-| Timelock Period | 48 hours | Delay for admin ownership transfers |
+| Close factor | 50% (100% below HF 0.95) | Maximum share of a debt repayable in one liquidation |
+| Max liquidation bonus | 20% | Upper bound per market; also requires `liqThreshold × (1 + bonus) < 1` |
+| Max markets | 20 | Bounds the per-account health loop |
+| Oracle timelock | 48 hours | Delay between proposing and confirming a new oracle |
+| Reserve factor | 10% | Share of interest kept by the protocol (per rate model) |
 
-### Market Configuration
+### Interest rate curves
 
-| Asset | LTV | Liquidation Threshold | Liquidation Bonus | Mock Price |
-|-------|-----|----------------------|-------------------|------------|
-| USDC | 80% | 85% | 5% | $1 |
-| WETH | 75% | 80% | 5% | $2,500 |
-| WBTC | 70% | 75% | 5% | $45,000 |
+`rate(u) = base + u / U_opt × slope1` up to the kink `U_opt`, then
+`base + slope1 + (u − U_opt) / (1 − U_opt) × slope2`. Utilization is capped at 100%.
+
+| Market | Base | Slope 1 | Kink | Slope 2 | Rate at kink | Rate at 100% |
+|---|---|---|---|---|---|---|
+| USDC | 0% | 4% | 90% | 60% | 4% | 64% |
+| WETH, WBTC | 1% | 4% | 80% | 100% | 5% | 105% |
+
+### Market configuration (default configs)
+
+| Asset | LTV | Liq. threshold | Liq. bonus | Supply cap | Borrow cap | Local mock price |
+|-------|-----|----------------|------------|------------|------------|------------------|
+| USDC | 80% | 85% | 5% | 50,000,000 | 40,000,000 | $1 |
+| WETH | 75% | 80% | 5% | 20,000 | 15,000 | $2,500 |
+| WBTC | 70% | 75% | 5% | 1,000 | 700 | $45,000 |
+
+Testnets use live Chainlink feeds; see `packages/contracts/deployments/config/*.json`.
 
 ---
 
 ## 4. The Liquidation Flow
 
-If a user's Health Factor drops below 1.0, their position is flagged for liquidation:
-
-1. **Liquidator** calls `liquidate(borrower, debtAsset, collateralAsset, debtAmount)`.
-2. The protocol verifies `healthFactor < 1.0` and `debtAmount <= closeFactor * totalDebt`.
-3. The liquidator repays the debt and receives the borrower's **qTokens** (collateral) at a discount determined by the liquidation bonus.
-4. The borrower's debt is reduced, and the liquidator can hold or burn the qTokens.
+1. A liquidator calls `liquidate(collateralAsset, debtAsset, borrower, debtToCover)`. The collateral
+   asset must be enabled as collateral by the borrower.
+2. The pool accrues interest and checks the health factor (liquidation thresholds) is below 1.
+3. Covered debt is capped at 50% of the debt (100% if HF < 0.95). The collateral seized is worth
+   the covered debt plus the market's bonus, in qToken shares. If the borrower holds less, all of
+   it is seized and the covered debt is scaled down to match.
+4. The payment is pulled first, and the seizure is sized by what actually arrived, which handles
+   fee-on-transfer tokens.
+5. If the borrower has no collateral left anywhere, the remaining debt is **written off**:
+   covered by reserves first, then by reducing `totalSupplied`, so every supplier shares the loss
+   pro rata (`BadDebtWrittenOff`).
 
 ---
 
-## 5. Backend Architecture
+## 5. Pause, Caps and Freeze
 
-### 5.1 Event Indexer
+| Control | Blocks | Still works |
+|---|---|---|
+| `pause()` | supply, borrow, liquidate; withdraw for accounts with debt | repay; withdraw for accounts without debt (no price needed) |
+| `setBorrowFrozen(asset, true)` | new borrows of that asset | everything else |
+| `setMarketCaps(asset, supplyCap, borrowCap)` | supply or borrow past the cap | withdraw, repay, liquidate |
 
-The backend runs a real-time event indexer (`src/indexer/`) that:
+---
 
-- **Backfills** historical events from the chain on startup
-- **Watches** for new events (Supply, Borrow, Repay, Withdraw, Liquidate) in real-time
-- **Materializes** derived tables: `userPositions`, `liquidationLogs`
-- **Snapshots** market data every 60 seconds via `UiPoolDataProvider`
+## 6. Backend Architecture
 
-### 5.2 Database Schema (PostgreSQL)
+### 6.1 Event Indexer
+
+- One polling loop handles both catch-up and live updates. It reads the pool's and every qToken's
+  logs up to `head − CONFIRMATIONS` (0 locally, 3 on testnets by default), starting at the
+  deployment block.
+- Events are unique on (tx hash, log index, event name). Position updates run only for newly
+  inserted events, so re-processing is safe.
+- It materializes `liquidation_logs` and event-derived `user_positions` (principal only), and
+  snapshots markets every 60 seconds.
+
+### 6.2 Database Schema (PostgreSQL)
 
 | Table | Purpose |
 |-------|---------|
-| `events` | Raw indexed blockchain events |
-| `userPositions` | Materialized supply/borrow positions per user per asset |
-| `marketSnapshots` | Periodic snapshots of on-chain market data |
-| `liquidationLogs` | Detailed liquidation event records |
-| `notificationPreferences` | User notification settings |
-| `indexerState` | Tracks last indexed block for resumability |
+| `events` | Indexed events, including qToken transfers between users |
+| `user_positions` | Event-derived positions (approximate; not served as balances) |
+| `market_snapshots` | Periodic market data for analytics |
+| `liquidation_logs` | Liquidations with collateral and debt asset |
+| `notification_preferences` | Reserved for future use |
+| `indexer_state` | Last indexed block per chain |
 
-### 5.3 API Routes
+### 6.3 API Routes
 
-| Route | Method | Description |
-|-------|--------|-------------|
-| `/api/health` | GET | Service health check |
-| `/api/markets` | GET | All markets with stats (Redis cached, 30s TTL) |
-| `/api/users/:address/positions` | GET | User positions from indexed data |
-| `/api/users/:address/history` | GET | Transaction history for a user |
-| `/api/analytics` | GET | Protocol-wide analytics |
+| Route | Description |
+|-------|-------------|
+| `GET /health` | Service health |
+| `GET /api/v1/markets`, `/api/v1/markets/:asset` | On-chain market data with APY, APR, caps and price availability (cached 30s) |
+| `GET /api/v1/users/:address/positions` | Live balances incl. interest, from the chain (cached 10s) |
+| `GET /api/v1/users/:address/health` | Live health factor (`null` without debt) |
+| `GET /api/v1/users/:address/history` | Indexed transaction history |
+| `GET /api/v1/analytics/tvl`, `/tvl/history`, `/liquidations` | Protocol analytics |
 
-Swagger documentation available at `/docs`.
+Swagger documentation is at `/docs`. Chain-read failures return 502, never empty data.
 
 ---
 
-## 6. Frontend Architecture
+## 7. Frontend Architecture
 
-### 6.1 Key Hooks
+### 7.1 Key Hooks
 
 | Hook | Source | Purpose |
 |------|--------|---------|
-| `useMarkets` | On-chain (UiPoolDataProvider) | Fetch all market data |
-| `useUserPositions` | On-chain (UiPoolDataProvider) | Fetch user supply/borrow positions |
-| `useProtocolHealth` | On-chain (LendingPool) | Calculate user health factor |
-| `useLendingActions` | On-chain (LendingPool) | Supply, borrow, repay, withdraw, liquidate |
-| `useTokenApproval` | On-chain (ERC20) | Check and request token approvals |
-| `useWallet` | RainbowKit | Wallet connection modal and account info |
-| `useWalletBalance` | On-chain (ERC20) | Token balance for connected wallet |
-| `useTransactionHistory` | Backend API | Paginated transaction history |
+| `useMarkets` | `UiPoolDataProvider` | Market data (APY, caps, price availability) |
+| `useUserPositions` | `UiPoolDataProvider` | User balances incl. interest |
+| `useProtocolHealth` | `LendingPool` | Health factor |
+| `useLendingActions` | `LendingPool`, test tokens | Supply, borrow, repay, withdraw, collateral, liquidate, faucet |
+| `useTokenApproval` | ERC-20 | Allowance checks and approvals |
+| `useWallet`, `useWalletBalance` | RainbowKit, ERC-20 | Wallet connection and balances |
+| `useTransactionHistory` | API | Paginated history |
 
-### 6.2 Data Flow
+### 7.2 Data Flow
 
-1. **Real-time data**: Frontend reads directly from contracts via `UiPoolDataProvider` using Wagmi hooks
-2. **Historical data**: Frontend queries backend API for transaction history and analytics
-3. **Write operations**: Frontend sends transactions through Wagmi to `LendingPool` contract
-4. **Events**: Backend indexes emitted events into PostgreSQL for fast querying
+1. Real-time data comes straight from the contracts through wagmi hooks.
+2. History and analytics come from the API.
+3. Writes go to `LendingPool` with the app's `chainId` pinned.
+4. The API indexes the emitted events into PostgreSQL.
 
 ---
 
-## 7. Security Standards
+## 8. Security Standards
 
-* **Reentrancy Protection:** All state-changing functions use OpenZeppelin's `nonReentrant` modifier.
-* **Pausable:** Emergency pause mechanism for the protocol owner.
-* **Health Factor Validation:** Dual threshold system — LTV for new borrows, Liquidation Threshold for existing positions.
-* **Oracle Price Validation:** All prices validated to be non-zero before use.
-* **Safe Token Transfers:** OpenZeppelin's `SafeERC20` for all token operations.
-* **Fee-on-Transfer Protection:** Actual received amounts measured via balance diff on supply.
-* **Timelock:** 48-hour delay on ownership transfers via two-step process.
+- `nonReentrant` on every state-changing pool function. qToken transfer callbacks revert while the
+  pool's reentrancy lock is held.
+- Checks-effects-interactions; inbound transfers are measured by balance difference.
+- `SafeERC20` for all token operations.
+- Risk-adding actions are checked against LTV; liquidation uses the liquidation threshold.
+- Chainlink prices are checked for staleness, sign and sequencer status. Users without debt never
+  need a price.
+- `Ownable2Step` ownership; `renounceOwnership` disabled; oracle swaps take a 48h timelock and must
+  price every listed market.
+- Review history and open items: `packages/contracts/SECURITY_AUDIT.md`.

@@ -6,7 +6,14 @@ import { UserPosition } from '@/hooks/useUserPositions';
 import { useProtocolHealth } from '@/hooks/useProtocolHealth';
 import { useLendingActions } from '@/hooks/useLendingActions';
 import { useWalletBalance } from '@/hooks/useWalletBalance';
-import { calculateHealthFactor, calculateMaxWithdraw, isFullAmount, toDecimalString } from '@/lib/calculations';
+import {
+    calculateHealthFactor,
+    calculateMaxWithdraw,
+    getActionBlockedReason,
+    isFullAmount,
+    remainingUnderCap,
+    toDecimalString,
+} from '@/lib/calculations';
 import { useToast } from '@/contexts/ToastContext';
 import { ActionType } from '@/components/organisms/ActionCard';
 
@@ -165,7 +172,7 @@ export function useActionModal(markets: MarketData[], userPositions: UserPositio
         const { action, asset } = selectedAsset;
 
         if (action === 'supply') {
-            return walletBalance;
+            return Math.min(walletBalance, remainingUnderCap(asset.supplyCap, asset.totalSupplied));
         }
 
         if (action === 'withdraw') {
@@ -184,7 +191,25 @@ export function useActionModal(markets: MarketData[], userPositions: UserPositio
         const maxByPower = asset.price > 0
             ? remainingBorrowPower / asset.price
             : 0;
-        return Math.min(asset.availableLiquidity, maxByPower);
+        return Math.min(
+            asset.availableLiquidity,
+            maxByPower,
+            remainingUnderCap(asset.borrowCap, asset.totalBorrowed)
+        );
+    };
+
+    /** Markets the user is exposed to (collateral or debt), whose prices the pool needs. */
+    const exposedMarkets = markets.filter(m =>
+        userPositions.some(p => p.symbol === m.symbol && (p.borrowedAmount > 0 || (p.isCollateral && p.suppliedAmount > 0)))
+    );
+    const hasDebt = userPositions.some(p => p.borrowedAmount > 0);
+
+    const getBlockedReason = (action: ActionType): string | null => {
+        if (!selectedAsset) return null;
+        return getActionBlockedReason(action, selectedAsset.asset, {
+            hasDebt,
+            allPricesAvailable: exposedMarkets.every(m => m.priceAvailable),
+        });
     };
 
     return {
@@ -196,6 +221,7 @@ export function useActionModal(markets: MarketData[], userPositions: UserPositio
         calculateProjectedHF,
         calculateProjectedLiquidationPrice,
         getMaxAmount,
+        getBlockedReason,
     };
 }
 

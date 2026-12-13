@@ -35,7 +35,7 @@ function makeEvent(eventName: string, args: Record<string, unknown> = {}, logOve
 
 function makeEventRepo(): IEventRepository {
     return {
-        insertEvent: vi.fn().mockResolvedValue(undefined),
+        insertEvent: vi.fn().mockResolvedValue(true),
         findIndexerState: vi.fn().mockResolvedValue(undefined),
         saveIndexerState: vi.fn().mockResolvedValue(undefined),
     };
@@ -43,8 +43,6 @@ function makeEventRepo(): IEventRepository {
 
 function makeUserRepo(): IUserRepository {
     return {
-        findPositionsByAddress: vi.fn().mockResolvedValue([]),
-        findFirstPositionByAddress: vi.fn().mockResolvedValue(undefined),
         findEventsByAddress: vi.fn().mockResolvedValue([]),
         upsertPosition: vi.fn().mockResolvedValue(undefined),
     };
@@ -67,6 +65,12 @@ describe('EventProcessor', () => {
         const inserted = vi.mocked(eventRepo.insertEvent).mock.calls[0][0];
         expect(inserted.eventName).toBe('Supply');
         expect(inserted.txHash).toBe('0xtxhash');
+    });
+
+    it('skips position updates for an event that was already stored', async () => {
+        vi.mocked(eventRepo.insertEvent).mockResolvedValueOnce(false);
+        await processor.process(makeEvent('Supply', { amount: 500n }));
+        expect(userRepo.upsertPosition).not.toHaveBeenCalled();
     });
 
     describe('Supply', () => {

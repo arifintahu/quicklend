@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Sidebar } from '@/components/organisms/Sidebar';
+import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
 import { Navbar } from '@/components/organisms/Navbar';
 import { HealthDial } from '@/components/organisms/HealthDial';
 import { UserSuppliesTable } from '@/components/organisms/UserSuppliesTable';
@@ -18,7 +19,7 @@ import { useMarkets } from '@/hooks/useMarkets';
 import { useUserPositions } from '@/hooks/useUserPositions';
 import { useWallet } from '@/hooks/useWallet';
 import { useActionModal } from '@/hooks/useActionModal';
-import { formatCurrency, formatPercentage } from '@/lib/utils';
+import { formatCurrency, formatPercentage, formatUsdValue } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wallet, TrendingUp, Shield, Activity } from 'lucide-react';
 
@@ -34,6 +35,7 @@ export default function Dashboard() {
         calculateProjectedHF,
         calculateProjectedLiquidationPrice,
         getMaxAmount,
+        getBlockedReason,
     } = useActionModal(markets, userPositions);
 
     const [showWelcome, setShowWelcome] = useState(() => {
@@ -68,6 +70,8 @@ export default function Dashboard() {
                 <Navbar />
 
                 {isConnected && <FaucetCard markets={markets} />}
+
+                <PriceFeedWarning markets={markets} />
 
                 {/* Hero Section - Health Factor & Stats */}
                 <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
@@ -291,7 +295,7 @@ export default function Dashboard() {
                                                             <span className="font-mono text-gradient-success">{formatPercentage(market.supplyAPY)}</span>
                                                         </td>
                                                         <td className="p-4 text-right">
-                                                            <span className="font-mono text-white">{formatCurrency(market.availableLiquidity * market.price)}</span>
+                                                            <span className="font-mono text-white">{formatUsdValue(market.availableLiquidity, market)}</span>
                                                         </td>
                                                         <td className="p-4 text-right">
                                                             <Button
@@ -352,7 +356,7 @@ export default function Dashboard() {
                                                             <span className="font-mono text-[#FFB800]">{formatPercentage(market.borrowAPY)}</span>
                                                         </td>
                                                         <td className="p-4 text-right">
-                                                            <span className="font-mono text-white">{formatCurrency(market.availableLiquidity * market.price)}</span>
+                                                            <span className="font-mono text-white">{formatUsdValue(market.availableLiquidity, market)}</span>
                                                         </td>
                                                         <td className="p-4 text-right">
                                                             <Button
@@ -431,6 +435,7 @@ export default function Dashboard() {
                     calculateProjectedHealthFactor={(amount, action) => calculateProjectedHF(amount, action, selectedAsset.asset)}
                     currentLiquidationPrice={healthData.liquidationPrice}
                     calculateProjectedLiquidationPrice={(amount, action) => calculateProjectedLiquidationPrice(amount, action, selectedAsset.asset)}
+                    getBlockedReason={getBlockedReason}
                 />
             )}
 

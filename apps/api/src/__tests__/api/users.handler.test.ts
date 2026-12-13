@@ -66,14 +66,14 @@ describe('UsersHandler', () => {
             expect(body.data[0].symbol).toBe('USDC');
         });
 
-        it('returns empty array on service error', async () => {
+        it('returns 502 (not an empty list) when the chain read fails', async () => {
             service = makeUsersService({
-                getPositions: vi.fn().mockRejectedValue(new Error('DB error')),
+                getPositions: vi.fn().mockRejectedValue(new Error('rpc down')),
             });
             const app = await buildApp(service);
             const res = await app.inject({ method: 'GET', url: `/users/${MOCK_ADDRESS}/positions` });
-            expect(res.statusCode).toBe(200);
-            expect(res.json().data).toEqual([]);
+            expect(res.statusCode).toBe(502);
+            expect(res.json().success).toBe(false);
         });
     });
 
@@ -87,13 +87,14 @@ describe('UsersHandler', () => {
             expect(body.data.status).toBe('safe');
         });
 
-        it('returns unknown status on service error', async () => {
+        it('returns 502 when the chain read fails', async () => {
             service = makeUsersService({
-                getHealthFactor: vi.fn().mockRejectedValue(new Error('DB error')),
+                getHealthFactor: vi.fn().mockRejectedValue(new Error('stale price')),
             });
             const app = await buildApp(service);
             const res = await app.inject({ method: 'GET', url: `/users/${MOCK_ADDRESS}/health` });
-            expect(res.json().data.status).toBe('unknown');
+            expect(res.statusCode).toBe(502);
+            expect(res.json().success).toBe(false);
         });
     });
 
@@ -114,13 +115,14 @@ describe('UsersHandler', () => {
             expect(service.getHistory).toHaveBeenCalledWith(MOCK_ADDRESS, 2, 50);
         });
 
-        it('returns empty data on service error', async () => {
+        it('returns 500 on a database error', async () => {
             service = makeUsersService({
                 getHistory: vi.fn().mockRejectedValue(new Error('DB error')),
             });
             const app = await buildApp(service);
             const res = await app.inject({ method: 'GET', url: `/users/${MOCK_ADDRESS}/history` });
-            expect(res.json().data).toEqual([]);
+            expect(res.statusCode).toBe(500);
+            expect(res.json().success).toBe(false);
         });
     });
 });

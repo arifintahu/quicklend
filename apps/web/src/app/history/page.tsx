@@ -7,8 +7,8 @@ import { GlassCard } from '@/components/atoms/GlassCard';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { useMarkets } from '@/hooks/useMarkets';
-import { useWallet } from '@/hooks/useWallet';
-import { cn } from '@/lib/utils';
+import { cn, describeEvent, formatTokenAmount } from '@/lib/utils';
+import { appChain } from '@/lib/wagmi';
 import { motion } from 'framer-motion';
 import { ExternalLink, CheckCircle, Clock, XCircle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 
@@ -16,16 +16,16 @@ export default function HistoryPage() {
   const [page, setPage] = useState(1);
   const { history, pagination, isLoading } = useTransactionHistory(page, 20);
   const { markets } = useMarkets();
-  const { chain } = useWallet();
 
-  const getExplorerTxUrl = (hash: string) => {
-    const base = chain?.blockExplorers?.default?.url ?? 'https://etherscan.io';
-    return `${base}/tx/${hash}`;
-  };
+  // The app's own chain; local chains have no explorer, so the hash is shown without a link.
+  const explorerUrl = appChain.blockExplorers?.default?.url;
 
   // Build a lookup: lowercase address → symbol
   const addressToSymbol = new Map(
     markets.map(m => [m.asset.toLowerCase(), m.symbol])
+  );
+  const addressToDecimals = new Map(
+    markets.map(m => [m.asset.toLowerCase(), m.decimals])
   );
 
   const resolveAsset = (assetAddress: string) => {
@@ -112,7 +112,7 @@ export default function HistoryPage() {
                       return (
                         <tr key={`${tx.txHash}-${idx}`} className="border-b border-white/5 hover:bg-white/5 transition-colors">
                           <td className={cn("p-6 font-bold", getActionColor(tx.eventName))}>
-                            {tx.eventName}
+                            {describeEvent(tx.eventName)}
                           </td>
                           <td className="p-6">
                             <div className="flex items-center gap-2">
@@ -123,7 +123,7 @@ export default function HistoryPage() {
                             </div>
                           </td>
                           <td className="p-6 text-right font-mono text-white">
-                            {tx.amount ?? '-'}
+                            {formatTokenAmount(tx.amount, tx.asset ? addressToDecimals.get(tx.asset.toLowerCase()) : undefined)}
                           </td>
                           <td className="p-6">
                             {getStatusBadge('Confirmed')}
@@ -132,14 +132,18 @@ export default function HistoryPage() {
                             {new Date(tx.timestamp).toLocaleString()}
                           </td>
                           <td className="p-6 text-right">
-                            <a
-                              href={getExplorerTxUrl(tx.txHash)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center justify-end gap-1 text-[#00C6FF] text-sm font-mono hover:underline hover:text-[#00C6FF]/80 cursor-pointer transition-colors"
-                            >
-                              {shortenHash(tx.txHash)} <ExternalLink size={12} />
-                            </a>
+                            {explorerUrl ? (
+                              <a
+                                href={`${explorerUrl}/tx/${tx.txHash}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-end gap-1 text-[#00C6FF] text-sm font-mono hover:underline hover:text-[#00C6FF]/80 cursor-pointer transition-colors"
+                              >
+                                {shortenHash(tx.txHash)} <ExternalLink size={12} aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="text-gray-400 text-sm font-mono">{shortenHash(tx.txHash)}</span>
+                            )}
                           </td>
                         </tr>
                       );

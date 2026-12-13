@@ -11,10 +11,10 @@
 
 ## 2. Infrastructure & Data Layer
 
-* **Oracle Provider:** **MockPriceOracle** (local development) — Pluggable interface for Chainlink in production.
+* **Oracle Provider:** **Chainlink** feeds through `ChainlinkPriceOracle` (staleness, sign and L2-sequencer checks); owner-controlled `MockAggregatorV3` feeds on local chains.
 * **Indexing:** **Custom event indexer** — Fastify-based service that backfills historical events and watches for new ones in real-time. Materializes `userPositions`, `marketSnapshots`, and `liquidationLogs` into PostgreSQL.
-* **Database:** **PostgreSQL 16** — Stores indexed events, user positions, market snapshots, and notification preferences via Drizzle ORM.
-* **Cache:** **Redis 7** — Caches market API responses with 30-second TTL.
+* **Database:** **PostgreSQL 17** — Stores indexed events, user positions, market snapshots, and notification preferences via Drizzle ORM.
+* **Cache:** **Redis 8** — Caches market data (30s) and per-user chain reads (10s).
 * **RPC:** **Anvil** (local development) — Deterministic local EVM chain on port 8545.
 
 ---
@@ -32,7 +32,7 @@
 
 ## 4. Backend & API Layer
 
-* **Runtime:** **Node.js 20** with TypeScript (ESM).
+* **Runtime:** **Node.js 24** with TypeScript (ESM).
 * **Framework:** **Fastify 5** — High-performance REST API with Swagger docs at `/docs`.
 * **ORM:** **Drizzle ORM** — Type-safe SQL with migration support (`db:generate`, `db:migrate`).
 * **Validation:** **@sinclair/typebox** — JSON schema validation on API routes.
@@ -52,7 +52,7 @@
 ## 6. DevOps & Deployment
 
 * **Containerization:** **Docker Compose** — Full-stack sandbox with 6 services (Anvil, PostgreSQL, Redis, deployer, backend, frontend).
-* **Orchestration:** **Makefile** — `pnpm local`, `make down`, `make e2e`, `make logs`, `make deploy`, `make clean`.
+* **Orchestration:** **pnpm + Turborepo** scripts — `pnpm local`, `pnpm local:down`, `pnpm local:logs`, `pnpm local:e2e`, `pnpm contracts:deploy <network>` (the `Makefile` wraps the same commands).
 * **CI/CD:** **GitHub Actions** — Automates linting, testing, and deployment.
 * **Frontend Hosting:** **Vercel** — For production deployment.
 

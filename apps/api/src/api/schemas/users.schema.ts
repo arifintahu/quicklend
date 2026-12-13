@@ -15,8 +15,8 @@ export const PaginationQuerySchema = Type.Object({
 export const UserPositionSchema = Type.Object({
     asset: Type.String({ description: 'Token contract address' }),
     symbol: Type.String({ description: 'Token symbol' }),
-    suppliedBalance: Type.String({ description: 'Raw supplied balance (wei)' }),
-    borrowedBalance: Type.String({ description: 'Raw borrowed balance (wei)' }),
+    suppliedBalance: Type.String({ description: 'Supplied balance incl. interest, in token base units' }),
+    borrowedBalance: Type.String({ description: 'Debt incl. interest, in token base units' }),
     isCollateral: Type.Boolean({ description: 'Whether this asset is used as collateral' }),
 });
 
@@ -28,7 +28,9 @@ export const UserPositionsResponseSchema = Type.Object({
 export const HealthFactorResponseSchema = Type.Object({
     success: Type.Boolean(),
     data: Type.Object({
-        healthFactor: Type.Number({ description: 'Health factor value (< 1 = liquidatable)' }),
+        healthFactor: Type.Union([Type.Number(), Type.Null()], {
+            description: 'Health factor (< 1 = liquidatable); null when the account has no debt',
+        }),
         status: Type.Union([
             Type.Literal('safe'),
             Type.Literal('warning'),

@@ -23,7 +23,7 @@ contract LendingPoolTest is Test {
     address admin = address(this);
 
     function setUp() public {
-        irModel = new InterestRateModel();
+        irModel = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         oracle = new MockPriceOracle();
         pool = new LendingPool(address(oracle));
         uiDataProvider = new UiPoolDataProvider();

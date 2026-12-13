@@ -1,12 +1,10 @@
 import React from 'react';
 import { UserPosition } from '@/hooks/useUserPositions';
 import { MarketData } from '@/hooks/useMarkets';
-import { formatCurrency, formatPercentage, cn } from '@/lib/utils';
+import { formatCurrency, formatPercentage, cn, formatUsdValue } from '@/lib/utils';
 import { GlassCard } from '@/components/atoms/GlassCard';
 import { Button } from '@/components/atoms/Button';
 import { TickerNumber } from '@/components/atoms/TickerNumber';
-import { ToggleLeft } from 'lucide-react'; // Placeholder for visual toggle, implement actual functional switch if needed
-import { motion } from 'framer-motion';
 
 interface AssetTableProps {
   markets: MarketData[];
@@ -39,10 +37,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({ markets, userPositions, 
               const name = market.symbol || '';
               const position = userPositions?.find((p) => p.symbol === symbol);
 
-              const totalSuppliedUSD = market.totalSupplied * market.price;
-              const totalBorrowedUSD = market.totalBorrowed * market.price;
               const utilization = market.totalSupplied > 0 ? (market.totalBorrowed / market.totalSupplied) : 0;
-              const availableLiquidityUSD = (market.availableLiquidity || 0) * market.price;
 
               return (
                 <tr
@@ -64,14 +59,14 @@ export const AssetTable: React.FC<AssetTableProps> = ({ markets, userPositions, 
 
                   <td className="p-6 text-right">
                     <div className="font-mono text-white">
-                      <TickerNumber value={formatCurrency(availableLiquidityUSD)} />
+                      <TickerNumber value={formatUsdValue(market.availableLiquidity || 0, market)} />
                     </div>
                     <div className="text-xs text-gray-500 font-mono">{formatCurrency(market.availableLiquidity || 0)} {symbol}</div>
                   </td>
 
                   <td className="p-6 text-right">
                     <div className="font-mono text-white">{formatCurrency(market.totalSupplied)}</div>
-                    <div className="text-xs text-gray-500 font-mono">{formatCurrency(totalSuppliedUSD)}</div>
+                    <div className="text-xs text-gray-500 font-mono">{formatUsdValue(market.totalSupplied, market)}</div>
                   </td>
 
                   <td className="p-6 text-right">
@@ -82,7 +77,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({ markets, userPositions, 
 
                   <td className="p-6 text-right min-w-[150px]">
                     <div className="font-mono text-white">{formatCurrency(market.totalBorrowed)}</div>
-                    <div className="text-xs text-gray-500 font-mono mb-2">{formatCurrency(totalBorrowedUSD)}</div>
+                    <div className="text-xs text-gray-500 font-mono mb-2">{formatUsdValue(market.totalBorrowed, market)}</div>
 
                     {/* Utilization Bar */}
                     <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">

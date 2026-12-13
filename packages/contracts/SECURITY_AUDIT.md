@@ -33,9 +33,9 @@ Issues found while preparing for testnet and fixed before this review:
 | M-02 | Medium | Debt in a fee-on-transfer token could never be liquidated | **Fixed.** Liquidation pulls payment first and scales debt covered and seized collateral to the amount received. Test: `AuditFeeOnTransferLiquidation.t.sol`. |
 | ADMIN-1 | Centralization | The owner can list a self-priced market and borrow all liquidity in one block (bypasses the oracle timelock) | **Accepted for testnet; blocks mainnet.** Mitigation: a ≥48h `TimelockController` and multisig as owner (`OWNER=` at deploy). Tests: `AuditAdminListingDrain.t.sol` shows both the risk and that the timelock blocks it. |
 | L-01 | Low | Health checks did not accrue collateral markets | **Fixed.** Collateral markets are accrued too. |
-| L-02 | Low | The linear rate model caps at 12% APR, so liquidity lock-outs are cheap | Open. Use a kinked model before mainnet. |
+| L-02 | Low | The linear rate model caps at 12% APR, so liquidity lock-outs are cheap | **Fixed.** Kinked model per market (USDC up to 64%, WETH/WBTC up to 105% APR at full utilization). |
 | L-03 | Low | The 50% close factor leaves dust and deeply underwater positions | **Fixed.** 100% close allowed below HF 0.95. |
-| L-04 | Low | `renounceOwnership` while paused freezes funds forever | **Fixed.** Disabled. Pause still blocks withdraw: acceptable for testnet; review for mainnet. |
+| L-04 | Low | `renounceOwnership` while paused freezes funds forever | **Fixed.** Disabled. Pause no longer traps suppliers: repay always works and accounts without debt can withdraw. |
 | L-05 | Low | Collateral auto-enable can be griefed by sending 1 wei of qToken | Open (griefing only). |
 | L-06 | Low | No min/max answer bounds; a deprecated feed needs a 48h oracle swap | Open. |
 | L-07 | Low | `confirmOracle` did not check that the new oracle prices every market | **Fixed.** Reverts unless every listed market has a non-zero price. |
@@ -44,10 +44,12 @@ Issues found while preparing for testnet and fixed before this review:
 ### Mainnet blockers
 
 1. A timelock and multisig must own the pool and oracle (ADMIN-1).
-2. Kinked interest-rate model (L-02); supply and borrow caps; per-market borrow freeze.
-3. `sequencerUptimeFeed` set on L2s; heartbeats tightened per feed.
-4. A pause that does not block `withdraw`/`repay`, or that expires.
-5. An independent third-party audit.
+2. `sequencerUptimeFeed` set on L2s; heartbeats tightened per feed.
+3. Rate curves and caps reviewed per asset.
+4. An independent third-party audit.
+
+Done since this review: kinked rate model (L-02), supply/borrow caps and a per-market borrow
+freeze (`MarketControls.t.sol`), and a pause that keeps repay and debt-free withdrawals open.
 
 ---
 

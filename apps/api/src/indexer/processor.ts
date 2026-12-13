@@ -25,7 +25,7 @@ export class EventProcessor implements IEventProcessor {
         const rawAmount = (args.amount ?? args.debtCovered ?? args.debt) as bigint | undefined;
         const amount = rawAmount !== undefined ? rawAmount.toString() : null;
 
-        await this.eventRepository.insertEvent({
+        const inserted = await this.eventRepository.insertEvent({
             txHash,
             blockNumber,
             logIndex,
@@ -37,6 +37,9 @@ export class EventProcessor implements IEventProcessor {
                 typeof value === 'bigint' ? value.toString() : value
             ),
         });
+
+        // Already stored (re-processed range): applying position deltas again would double-count.
+        if (!inserted) return;
 
         switch (eventName) {
             case 'Supply':

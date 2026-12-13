@@ -1,7 +1,7 @@
 import React from 'react';
 import { UserPosition } from '@/hooks/useUserPositions';
 import { MarketData } from '@/hooks/useMarkets';
-import { formatCurrency, formatPercentage } from '@/lib/utils';
+import { formatCurrency, formatPercentage, formatUsdValue } from '@/lib/utils';
 import { GlassCard } from '@/components/atoms/GlassCard';
 import { Button } from '@/components/atoms/Button';
 import { TickerNumber } from '@/components/atoms/TickerNumber';
@@ -64,7 +64,6 @@ export const UserBorrowsTable: React.FC<UserBorrowsTableProps> = ({
                 const market = markets.find((m) => m.symbol === pos.symbol);
                 if (!market) return null;
 
-                const debtUSD = pos.borrowedAmount * market.price;
 
                 return (
                   <tr
@@ -85,7 +84,7 @@ export const UserBorrowsTable: React.FC<UserBorrowsTableProps> = ({
                         {pos.borrowedAmount.toFixed(4)} {pos.symbol}
                       </div>
                       <div className="text-xs text-gray-500 font-mono">
-                        {formatCurrency(debtUSD)}
+                        {formatUsdValue(pos.borrowedAmount, market)}
                       </div>
                     </td>
 

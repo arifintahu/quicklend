@@ -4,8 +4,15 @@ import type { IEventRepository } from './interfaces/IEventRepository.js';
 import type { NewEvent, IndexerState } from '../db/schema.js';
 
 export class EventRepository implements IEventRepository {
-    async insertEvent(event: NewEvent): Promise<void> {
-        await db.insert(schema.events).values(event);
+    async insertEvent(event: NewEvent): Promise<boolean> {
+        const inserted = await db
+            .insert(schema.events)
+            .values(event)
+            .onConflictDoNothing({
+                target: [schema.events.txHash, schema.events.logIndex, schema.events.eventName],
+            })
+            .returning({ id: schema.events.id });
+        return inserted.length > 0;
     }
 
     async findIndexerState(chainId: number): Promise<IndexerState | undefined> {

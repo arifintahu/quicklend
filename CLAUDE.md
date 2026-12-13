@@ -17,8 +17,9 @@ Architecture and coding standards for QuickLend. Setup, commands and deployment 
 ```
 
 - Real-time state (balances, health, rates) comes **from the chain**, via `UiPoolDataProvider`.
-  The API serves only **historical and aggregated** data (events, snapshots, analytics). Never
-  make the UI depend on the API for anything a user acts on.
+  The API serves **historical and aggregated** data (events, snapshots, analytics); its user
+  positions and health endpoints are cached chain reads, never indexed approximations. Never make
+  the UI depend on the API for anything a user acts on.
 - `packages/contracts` is the single source of truth for ABIs (`ts/abi.ts`, generated) and
   deployed addresses (`deployments/<chainId>.json`, committed). Apps import `@quicklend/contracts`;
   they never hand-copy ABIs or addresses. Env vars only override addresses.
@@ -29,10 +30,10 @@ Architecture and coding standards for QuickLend. Setup, commands and deployment 
 
 | Contract | Role |
 |---|---|
-| `core/LendingPool.sol` | All user entry points: supply, withdraw, borrow, repay, liquidate, collateral toggle. Holds all funds. `Ownable2Step`, `Pausable`, `ReentrancyGuard`. |
+| `core/LendingPool.sol` | All user entry points: supply, withdraw, borrow, repay, liquidate, collateral toggle. Holds all funds. Per-market caps and borrow freeze (`marketConfig`). `Ownable2Step`, `Pausable`, `ReentrancyGuard`. |
 | `tokens/qToken.sol` | Per-market share token. Only the pool mints, burns or seizes; user transfers call back `checkHealthAfterTransfer`. |
 | `oracles/ChainlinkPriceOracle.sol` | USD price in WAD. Write-once feed per asset; staleness, sign and sequencer checks. |
-| `core/InterestRateModel.sol` | Stateless rate math (linear, reserve factor 10%). |
+| `core/InterestRateModel.sol` | Kinked rate curve with immutable parameters (base, slope1, kink, slope2, reserve factor); one instance per market. |
 | `periphery/UiPoolDataProvider.sol` | Read-only aggregation for the UI; tolerates a failing feed (price 0). |
 | `mocks/` | Test tokens (owner mint + rate-limited faucet), mock feeds. Never on a chain with real value. |
 
@@ -49,6 +50,8 @@ Accounting model, which every contract change must preserve:
 - Users without debt never touch the oracle, so feed outages cannot lock them in.
 - Bad debt (debt with no collateral left after a liquidation) is written off: reserves first, then
   `totalSupplied`, pro rata.
+- Pause blocks supply, borrow and liquidate; repay always works and accounts without debt can
+  always withdraw. Caps and borrow freeze only block new supply/borrow, never exits.
 
 ### API (`apps/api/src`)
 
@@ -57,9 +60,12 @@ Layered, wired by abstract factories (`api/factories`, `repositories/DatabaseRep
 
 `routes → handlers → services → repositories → Drizzle/PostgreSQL`, with Redis for response caching.
 
-- `indexer/`: backfills from the deployment `startBlock`, then watches live; `processor.ts`
-  materializes `user_positions` and `liquidation_logs` from events. Positions there are
-  event-derived approximations (principal, not accrued interest); the chain is authoritative.
+- `indexer/`: one polling loop from the deployment `startBlock`, reading only blocks
+  `CONFIRMATIONS` deep (reorg safety). Event inserts are idempotent (unique tx hash, log index,
+  event name) and position deltas apply only to new rows. `decodeLogs.ts` (pure) turns pool and
+  qToken logs into events. `user_positions` is an event-derived approximation and is not served
+  as balances.
+- Never swallow errors in handlers: a failed chain or DB read returns 5xx, not empty data.
 - Schema lives in `db/schema.ts`; migrations in `drizzle/` are generated (`drizzle-kit generate`)
   and committed. Never edit an applied migration.
 - Request validation uses TypeBox schemas in `api/schemas`.

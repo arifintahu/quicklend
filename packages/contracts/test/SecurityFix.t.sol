@@ -27,7 +27,7 @@ contract SecurityFixTest is Test {
     address liquidator = address(3);
 
     function setUp() public {
-        irModel = new InterestRateModel();
+        irModel = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         oracle = new MockPriceOracle();
         pool = new LendingPool(address(oracle));
 

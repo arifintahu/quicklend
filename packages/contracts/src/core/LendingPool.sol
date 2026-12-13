@@ -54,6 +54,9 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
     address public pendingOracle;
     uint256 public oracleUpdateInitiated;
 
+    /// @notice Per-market limits set by the owner. Caps are in underlying units; 0 means no cap.
+    mapping(address => MarketConfig) public marketConfig;
+
     error NoDebt();
     error RenounceDisabled();
 
@@ -121,6 +124,21 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
         emit ReservesWithdrawn(asset, to, amount);
     }
 
+    /// @inheritdoc ILendingPool
+    function setMarketCaps(address asset, uint256 supplyCap, uint256 borrowCap) external onlyOwner {
+        if (!markets[asset].isListed) revert MarketNotListed();
+        marketConfig[asset].supplyCap = supplyCap;
+        marketConfig[asset].borrowCap = borrowCap;
+        emit MarketCapsUpdated(asset, supplyCap, borrowCap);
+    }
+
+    /// @inheritdoc ILendingPool
+    function setBorrowFrozen(address asset, bool frozen) external onlyOwner {
+        if (!markets[asset].isListed) revert MarketNotListed();
+        marketConfig[asset].borrowFrozen = frozen;
+        emit BorrowFrozenUpdated(asset, frozen);
+    }
+
     // --- Core Interaction Functions ---
 
     /// @inheritdoc ILendingPool
@@ -162,16 +180,21 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
         }
 
         market.totalSupplied += received;
+        uint256 supplyCap = marketConfig[asset].supplyCap;
+        if (supplyCap != 0 && market.totalSupplied > supplyCap) revert SupplyCapExceeded();
         q.mint(msg.sender, shares);
 
         emit Supply(asset, msg.sender, received);
     }
 
     /// @inheritdoc ILendingPool
-    function withdraw(address asset, uint256 amount) external nonReentrant whenNotPaused {
+    function withdraw(address asset, uint256 amount) external nonReentrant {
         if (amount == 0) revert AmountZero();
         Market storage market = markets[asset];
         if (!market.isListed) revert MarketNotListed();
+        // During a pause only accounts without debt may withdraw: their exit needs no price, so a
+        // mispriced feed (often the reason for pausing) cannot be used to pull out collateral.
+        if (paused() && _hasDebt(msg.sender)) revert EnforcedPause();
 
         _accrueInterest(asset);
 
@@ -204,6 +227,7 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
         if (amount == 0) revert AmountZero();
         Market storage market = markets[asset];
         if (!market.isListed) revert MarketNotListed();
+        if (marketConfig[asset].borrowFrozen) revert BorrowIsFrozen();
 
         _accrueInterest(asset);
 
@@ -211,6 +235,8 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
         userBorrowShares[asset][msg.sender] += shares;
         totalBorrowShares[asset] += shares;
         _syncTotalBorrowed(asset, market);
+        uint256 borrowCap = marketConfig[asset].borrowCap;
+        if (borrowCap != 0 && market.totalBorrowed > borrowCap) revert BorrowCapExceeded();
 
         _accrueAllUserMarkets(msg.sender);
         if (_calculateHealth(msg.sender, true) < WAD) revert HealthFactorTooLow();
@@ -360,26 +386,52 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
 
     // --- Internal Logic ---
 
-    function _accrueInterest(address asset) internal {
-        Market storage market = markets[asset];
-        uint256 timeDelta = block.timestamp - market.lastUpdateTimestamp;
-        if (timeDelta == 0) return;
-        market.lastUpdateTimestamp = block.timestamp;
+    /// @dev Market totals as they would be after accruing interest up to this block.
+    struct AccruedState {
+        uint256 borrowIndex;
+        uint256 totalBorrowed;
+        uint256 totalSupplied;
+        uint256 totalReserves;
+    }
 
-        uint256 borrowedBefore = market.totalBorrowed;
-        if (borrowedBefore == 0) return;
+    /**
+     * @dev Interest accrual as a pure projection. `_accrueInterest` stores its result and every view
+     *      reads through it, so balances shown off-chain include interest up to the current block
+     *      and always match what the next transaction will settle.
+     */
+    function _previewAccrual(address asset) internal view returns (AccruedState memory s) {
+        Market storage market = markets[asset];
+        s = AccruedState(market.borrowIndex, market.totalBorrowed, market.totalSupplied, totalReserves[asset]);
+
+        // `<=` rather than `==`: a view evaluated at an earlier timestamp than the last update (some
+        // RPC nodes after a local-chain snapshot revert) must return current state, not underflow.
+        if (block.timestamp <= market.lastUpdateTimestamp || s.totalBorrowed == 0) return s;
+        uint256 timeDelta = block.timestamp - market.lastUpdateTimestamp;
 
         InterestRateModel irm = market.interestRateModel;
-        uint256 borrowRate = irm.getBorrowRate(irm.getUtilization(borrowedBefore, market.totalSupplied));
+        uint256 borrowRate = irm.getBorrowRate(irm.getUtilization(s.totalBorrowed, s.totalSupplied));
         uint256 accumulatedFactor = borrowRate * timeDelta / SECONDS_PER_YEAR; // WAD, simple interest over the period
 
-        market.borrowIndex += market.borrowIndex.mulWad(accumulatedFactor);
-        _syncTotalBorrowed(asset, market);
-
-        uint256 interestEarned = market.totalBorrowed > borrowedBefore ? market.totalBorrowed - borrowedBefore : 0;
+        s.borrowIndex += s.borrowIndex.mulWad(accumulatedFactor);
+        uint256 borrowedAfter = totalBorrowShares[asset].mulWadUp(s.borrowIndex);
+        uint256 interestEarned = borrowedAfter > s.totalBorrowed ? borrowedAfter - s.totalBorrowed : 0;
         uint256 reserveShare = interestEarned.mulWad(irm.RESERVE_FACTOR());
-        totalReserves[asset] += reserveShare;
-        market.totalSupplied += interestEarned - reserveShare;
+
+        s.totalBorrowed = borrowedAfter;
+        s.totalReserves += reserveShare;
+        s.totalSupplied += interestEarned - reserveShare;
+    }
+
+    function _accrueInterest(address asset) internal {
+        Market storage market = markets[asset];
+        if (block.timestamp <= market.lastUpdateTimestamp) return;
+
+        AccruedState memory s = _previewAccrual(asset);
+        market.lastUpdateTimestamp = block.timestamp;
+        market.borrowIndex = s.borrowIndex;
+        market.totalBorrowed = s.totalBorrowed;
+        market.totalSupplied = s.totalSupplied;
+        totalReserves[asset] = s.totalReserves;
     }
 
     /// @dev Keeps the aggregate debt equal to the sum of scaled shares at the current index (rounded up).
@@ -421,6 +473,15 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
             : FixedPointMathLib.mulDiv(shares, totalAssets, totalShares);
     }
 
+    /// @dev Same conversion as `_toAssets(.., false)` for given totals (used with projected totals).
+    function _sharesToAssets(uint256 shares, uint256 totalSupplied, uint256 totalShares)
+        internal
+        pure
+        returns (uint256)
+    {
+        return FixedPointMathLib.mulDiv(shares, totalSupplied + 1, totalShares + 1);
+    }
+
     function _toWad(uint256 amount, uint8 decimals) internal pure returns (uint256) {
         if (decimals < 18) return amount * 10 ** (18 - decimals);
         if (decimals > 18) return amount / 10 ** (decimals - 18);
@@ -449,12 +510,33 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
     function balanceOfUnderlying(address asset, address user) external view returns (uint256) {
         Market storage market = markets[asset];
         if (!market.isListed) return 0;
-        return _toAssets(market, market.qTokenAddress.balanceOf(user), false);
+        AccruedState memory s = _previewAccrual(asset);
+        return
+            _sharesToAssets(market.qTokenAddress.balanceOf(user), s.totalSupplied, market.qTokenAddress.totalSupply());
     }
 
     /// @inheritdoc ILendingPool
     function borrowBalance(address asset, address user) external view returns (uint256) {
-        return userBorrowShares[asset][user].mulWadUp(markets[asset].borrowIndex);
+        if (!markets[asset].isListed) return 0;
+        return userBorrowShares[asset][user].mulWadUp(_previewAccrual(asset).borrowIndex);
+    }
+
+    /// @inheritdoc ILendingPool
+    function accruedMarketState(address asset)
+        external
+        view
+        returns (uint256 totalSupplied, uint256 totalBorrowed, uint256 borrowIndex, uint256 reserves)
+    {
+        AccruedState memory s = _previewAccrual(asset);
+        return (s.totalSupplied, s.totalBorrowed, s.borrowIndex, s.totalReserves);
+    }
+
+    function _hasDebt(address user) internal view returns (bool) {
+        uint256 len = marketList.length;
+        for (uint256 i = 0; i < len; i++) {
+            if (userBorrowShares[marketList[i]][user] > 0) return true;
+        }
+        return false;
     }
 
     /**
@@ -466,14 +548,7 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
         uint256 len = marketList.length;
 
         // A user without debt is always healthy; skip pricing so an oracle outage cannot lock them in.
-        bool hasDebt;
-        for (uint256 i = 0; i < len; i++) {
-            if (userBorrowShares[marketList[i]][user] > 0) {
-                hasDebt = true;
-                break;
-            }
-        }
-        if (!hasDebt) return type(uint256).max;
+        if (!_hasDebt(user)) return type(uint256).max;
 
         uint256 totalCollateralUsd = 0;
         uint256 totalDebtUsd = 0;
@@ -488,13 +563,17 @@ contract LendingPool is ReentrancyGuard, Ownable2Step, Pausable, ILendingPool {
             if (!hasCollateral && borrowShares == 0) continue;
 
             uint256 price = _getValidatedPrice(asset);
+            // Identical to storage inside transactions (markets are accrued first); projects
+            // interest to this block when called as a view.
+            AccruedState memory s = _previewAccrual(asset);
 
             if (hasCollateral) {
-                uint256 value = _toWad(_toAssets(market, shares, false), decimals).mulWad(price);
+                uint256 assets = _sharesToAssets(shares, s.totalSupplied, market.qTokenAddress.totalSupply());
+                uint256 value = _toWad(assets, decimals).mulWad(price);
                 totalCollateralUsd += value.mulWad(useLtv ? market.ltv : market.liqThreshold);
             }
             if (borrowShares > 0) {
-                totalDebtUsd += _toWad(borrowShares.mulWadUp(market.borrowIndex), decimals).mulWadUp(price);
+                totalDebtUsd += _toWad(borrowShares.mulWadUp(s.borrowIndex), decimals).mulWadUp(price);
             }
         }
 

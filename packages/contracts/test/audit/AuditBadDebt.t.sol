@@ -26,7 +26,7 @@ contract AuditBadDebtTest is Test {
     address treasury = makeAddr("treasury");
 
     function setUp() public {
-        InterestRateModel irm = new InterestRateModel();
+        InterestRateModel irm = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         oracle = new MockPriceOracle();
         pool = new LendingPool(address(oracle));
         usdc = new MockERC20("USD Coin", "USDC", 6, 0);

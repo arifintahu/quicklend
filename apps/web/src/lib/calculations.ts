@@ -1,4 +1,6 @@
+import { formatUnits } from 'viem';
 import { MarketData } from '@/hooks/useMarkets';
+import type { ActionType } from '@/components/organisms/ActionCard';
 import { UserPosition } from '@/hooks/useUserPositions';
 
 export interface HealthFactorData {
@@ -134,3 +136,79 @@ export const isFullAmount = (amount: number, total: number): boolean => total > 
 /** Plain decimal string for parseUnits (Number#toString would give "1e-7" for small values). */
 export const toDecimalString = (amount: number, decimals: number): string =>
     amount.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: Math.min(decimals, 20) });
+
+/** Raw `UiPoolDataProvider.getMarketData` entry. */
+export interface RawMarketData {
+    asset: `0x${string}`;
+    symbol: string;
+    decimals: number;
+    ltv: bigint;
+    liqThreshold: bigint;
+    supplyRate: bigint;
+    borrowRate: bigint;
+    totalSupplied: bigint;
+    totalBorrowed: bigint;
+    availableLiquidity: bigint;
+    priceUsd: bigint;
+    supplyCap: bigint;
+    borrowCap: bigint;
+    borrowFrozen: boolean;
+}
+
+/**
+ * The contracts quote simple annual rates (APR) and compound them on every interaction, which is
+ * close to continuous compounding: APY = e^APR - 1.
+ */
+export const aprToApy = (apr: number): number => Math.expm1(apr);
+
+export const toMarketData = (raw: RawMarketData): MarketData => {
+    const units = (value: bigint) => Number(formatUnits(value, raw.decimals));
+    const wad = (value: bigint) => Number(formatUnits(value, 18));
+    return {
+        asset: raw.asset,
+        symbol: raw.symbol,
+        decimals: raw.decimals,
+        ltv: wad(raw.ltv),
+        liquidationThreshold: wad(raw.liqThreshold),
+        supplyAPY: aprToApy(wad(raw.supplyRate)),
+        borrowAPY: aprToApy(wad(raw.borrowRate)),
+        totalSupplied: units(raw.totalSupplied),
+        totalBorrowed: units(raw.totalBorrowed),
+        availableLiquidity: units(raw.availableLiquidity),
+        price: wad(raw.priceUsd),
+        priceAvailable: raw.priceUsd > 0n,
+        supplyCap: raw.supplyCap > 0n ? units(raw.supplyCap) : null,
+        borrowCap: raw.borrowCap > 0n ? units(raw.borrowCap) : null,
+        borrowFrozen: raw.borrowFrozen,
+    };
+};
+
+/** Room left under a cap (token units); Infinity when there is no cap. */
+export const remainingUnderCap = (cap: number | null, used: number): number =>
+    cap === null ? Infinity : Math.max(0, cap - used);
+
+/**
+ * Why an action cannot go through right now, mirroring the contract's checks, or null if it can.
+ * `allPricesAvailable` covers every market the user is exposed to: with debt, the pool prices all
+ * of them for borrow and withdraw.
+ */
+export const getActionBlockedReason = (
+    action: ActionType,
+    asset: MarketData,
+    ctx: { hasDebt: boolean; allPricesAvailable: boolean }
+): string | null => {
+    if (action === 'borrow') {
+        if (asset.borrowFrozen) return `Borrowing ${asset.symbol} is paused by the protocol for now.`;
+        if (!asset.priceAvailable || !ctx.allPricesAvailable)
+            return 'A price feed is unavailable, so borrowing is disabled until it recovers.';
+        if (remainingUnderCap(asset.borrowCap, asset.totalBorrowed) <= 0)
+            return `The ${asset.symbol} borrow cap has been reached.`;
+    }
+    if (action === 'supply' && remainingUnderCap(asset.supplyCap, asset.totalSupplied) <= 0) {
+        return `The ${asset.symbol} supply cap has been reached.`;
+    }
+    if (action === 'withdraw' && ctx.hasDebt && !ctx.allPricesAvailable) {
+        return 'A price feed is unavailable. Repay your debt to withdraw, or try again when it recovers.';
+    }
+    return null;
+};

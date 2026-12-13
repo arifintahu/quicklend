@@ -8,7 +8,7 @@ contract InterestRateModelTest is Test {
     InterestRateModel model;
 
     function setUp() public {
-        model = new InterestRateModel();
+        model = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
     }
 
     function test_GetUtilization() public view {
@@ -68,5 +68,46 @@ contract InterestRateModelTest is Test {
         assertEq(borrowRate, 0.02e18);
         // SupplyRate = 0.02 * 0 * 0.9 = 0
         assertEq(supplyRate, 0);
+    }
+}
+
+contract KinkedInterestRateModelTest is Test {
+    // USDC-style curve: 0% base, +4% up to 90% utilization, then +60% more by 100%.
+    InterestRateModel model = new InterestRateModel(0, 0.04e18, 0.6e18, 0.9e18, 0.1e18);
+
+    function test_RateAtKeyPoints() public view {
+        assertEq(model.getBorrowRate(0), 0);
+        assertEq(model.getBorrowRate(0.45e18), 0.02e18); // halfway to the kink
+        assertEq(model.getBorrowRate(0.9e18), 0.04e18); // at the kink
+        assertEq(model.getBorrowRate(0.95e18), 0.34e18); // halfway up the steep part
+        assertEq(model.getBorrowRate(1e18), 0.64e18); // fully utilized
+    }
+
+    function test_UtilizationAndRateCappedAtFull() public view {
+        assertEq(model.getUtilization(150e18, 100e18), 1e18);
+        assertEq(model.getBorrowRate(2e18), model.getBorrowRate(1e18));
+    }
+
+    function test_SupplyRateKeepsReserveShare() public view {
+        (uint256 borrowRate, uint256 supplyRate) = model.getRates(90e18, 100e18);
+        assertEq(borrowRate, 0.04e18);
+        assertEq(supplyRate, 0.0324e18); // 4% * 90% * (1 - 10%)
+    }
+
+    function testFuzz_RateIsMonotonic(uint256 a, uint256 b) public view {
+        a = bound(a, 0, 1e18);
+        b = bound(b, a, 1e18);
+        assertLe(model.getBorrowRate(a), model.getBorrowRate(b));
+    }
+
+    function test_RevertOnBadParameters() public {
+        vm.expectRevert(InterestRateModel.InvalidOptimalUtilization.selector);
+        new InterestRateModel(0, 0.04e18, 0.6e18, 0, 0.1e18);
+        vm.expectRevert(InterestRateModel.InvalidOptimalUtilization.selector);
+        new InterestRateModel(0, 0.04e18, 0.6e18, 1e18 + 1, 0.1e18);
+        vm.expectRevert(InterestRateModel.InvalidReserveFactor.selector);
+        new InterestRateModel(0, 0.04e18, 0.6e18, 0.9e18, 1e18);
+        vm.expectRevert(InterestRateModel.RateTooHigh.selector);
+        new InterestRateModel(1e18, 4e18, 5e18 + 1, 0.9e18, 0.1e18);
     }
 }

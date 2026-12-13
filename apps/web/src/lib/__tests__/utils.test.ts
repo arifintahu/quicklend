@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cn, formatCurrency, formatPercentage } from '../utils';
+import { cn, describeEvent, formatCurrency, formatPercentage, formatTokenAmount } from '../utils';
 
 describe('cn (className utility)', () => {
     it('merges class names', () => {
@@ -54,5 +54,26 @@ describe('formatPercentage', () => {
 
     it('formats small percentages', () => {
         expect(formatPercentage(0.001)).toBe('0.10%');
+    });
+});
+
+describe('formatTokenAmount', () => {
+    it('formats base units with the token decimals', () => {
+        expect(formatTokenAmount('10000000000', 6)).toBe('10,000');
+        expect(formatTokenAmount('1500000000000000000', 18)).toBe('1.5');
+    });
+
+    it('falls back to the raw value or a dash', () => {
+        expect(formatTokenAmount('123', undefined)).toBe('123');
+        expect(formatTokenAmount(null, 6)).toBe('-');
+        expect(formatTokenAmount('not-a-number', 6)).toBe('not-a-number');
+    });
+});
+
+describe('describeEvent', () => {
+    it('labels internal event names and passes others through', () => {
+        expect(describeEvent('qTokenTransferIn')).toBe('Received qTokens');
+        expect(describeEvent('ReserveUsedAsCollateralEnabled')).toBe('Collateral on');
+        expect(describeEvent('Supply')).toBe('Supply');
     });
 });

@@ -12,7 +12,7 @@ import { useMarkets } from '@/hooks/useMarkets';
 import { useUserPositions } from '@/hooks/useUserPositions';
 import { useLendingActions } from '@/hooks/useLendingActions';
 import { calculateHealthFactor } from '@/lib/calculations';
-import { formatCurrency, formatPercentage } from '@/lib/utils';
+import { formatCurrency, formatPercentage, formatUsdValue } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, TrendingDown, Clock, Loader2, AlertTriangle, ArrowRight } from 'lucide-react';
 
@@ -151,7 +151,7 @@ export default function PortfolioPage() {
                         </td>
                         <td className="p-4 text-right font-mono">
                           <div>{pos.suppliedAmount}</div>
-                          <div className="text-xs text-gray-500">{formatCurrency(pos.suppliedAmount * market.price)}</div>
+                          <div className="text-xs text-gray-500">{formatUsdValue(pos.suppliedAmount, market)}</div>
                         </td>
                         <td className="p-4 text-right font-mono text-[#42e695]">
                           {formatPercentage(market.supplyAPY)}
@@ -217,7 +217,7 @@ export default function PortfolioPage() {
                         </td>
                         <td className="p-4 text-right font-mono">
                           <div>{pos.borrowedAmount}</div>
-                          <div className="text-xs text-gray-500">{formatCurrency(pos.borrowedAmount * market.price)}</div>
+                          <div className="text-xs text-gray-500">{formatUsdValue(pos.borrowedAmount, market)}</div>
                         </td>
                         <td className="p-4 text-right font-mono text-[#FFB800]">
                           {formatPercentage(market.borrowAPY)}

@@ -6,10 +6,16 @@ export interface FormattedMarket {
     liqThreshold: string;
     supplyAPY: string;
     borrowAPY: string;
+    supplyAPR: string;
+    borrowAPR: string;
     totalSupplied: string;
     totalBorrowed: string;
     availableLiquidity: string;
     priceUsd: string;
+    priceAvailable: boolean;
+    supplyCap: string | null;
+    borrowCap: string | null;
+    borrowFrozen: boolean;
 }
 
 export interface IMarketsService {

@@ -14,13 +14,11 @@ const log = { transactionHash: '0xtx', blockNumber: 7n, logIndex: 1 } as unknown
 function makeRepos() {
     return {
         eventRepo: {
-            insertEvent: vi.fn().mockResolvedValue(undefined),
+            insertEvent: vi.fn().mockResolvedValue(true),
             findIndexerState: vi.fn(),
             saveIndexerState: vi.fn(),
         },
         userRepo: {
-            findPositionsByAddress: vi.fn(),
-            findFirstPositionByAddress: vi.fn(),
             findEventsByAddress: vi.fn(),
             upsertPosition: vi.fn().mockResolvedValue(undefined),
         },

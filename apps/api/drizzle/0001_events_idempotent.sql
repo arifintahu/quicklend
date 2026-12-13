@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "events_tx_log_name_uq" ON "events" USING btree ("tx_hash","log_index","event_name");

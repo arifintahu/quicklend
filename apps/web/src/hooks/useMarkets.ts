@@ -1,8 +1,8 @@
 'use client';
 
 import { useReadContract } from 'wagmi';
-import { formatUnits } from 'viem';
 import { contracts } from '@/lib/contracts';
+import { toMarketData, type RawMarketData } from '@/lib/calculations';
 
 export interface MarketData {
   asset: `0x${string}`;
@@ -10,26 +10,20 @@ export interface MarketData {
   decimals: number;
   ltv: number;
   liquidationThreshold: number;
+  /** Compounded annual yield (APY) for suppliers. */
   supplyAPY: number;
+  /** Compounded annual cost (APY) for borrowers. */
   borrowAPY: number;
   totalSupplied: number;
   totalBorrowed: number;
   availableLiquidity: number;
+  /** USD price; 0 when the price feed cannot be read (see `priceAvailable`). */
   price: number;
-}
-
-interface RawMarketData {
-  asset: `0x${string}`;
-  symbol: string;
-  decimals: number;
-  ltv: bigint;
-  liqThreshold: bigint;
-  supplyRate: bigint;
-  borrowRate: bigint;
-  totalSupplied: bigint;
-  totalBorrowed: bigint;
-  availableLiquidity: bigint;
-  priceUsd: bigint;
+  priceAvailable: boolean;
+  /** Token units; null when the market has no cap. */
+  supplyCap: number | null;
+  borrowCap: number | null;
+  borrowFrozen: boolean;
 }
 
 export function useMarkets() {
@@ -45,22 +39,7 @@ export function useMarkets() {
     },
   });
 
-  // Transform raw contract data to UI-friendly format
-  const markets: MarketData[] = data
-    ? (data as RawMarketData[]).map((market) => ({
-      asset: market.asset,
-      symbol: market.symbol,
-      decimals: market.decimals,
-      ltv: Number(formatUnits(market.ltv, 18)),
-      liquidationThreshold: Number(formatUnits(market.liqThreshold, 18)),
-      supplyAPY: Number(formatUnits(market.supplyRate, 18)),
-      borrowAPY: Number(formatUnits(market.borrowRate, 18)),
-      totalSupplied: Number(formatUnits(market.totalSupplied, market.decimals)),
-      totalBorrowed: Number(formatUnits(market.totalBorrowed, market.decimals)),
-      availableLiquidity: Number(formatUnits(market.availableLiquidity, market.decimals)),
-      price: Number(formatUnits(market.priceUsd, 18)),
-    }))
-    : [];
+  const markets: MarketData[] = data ? (data as readonly RawMarketData[]).map(toMarketData) : [];
 
   return {
     markets,

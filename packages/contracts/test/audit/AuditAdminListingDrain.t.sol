@@ -27,7 +27,7 @@ contract AuditAdminListingDrainTest is Test {
     function setUp() public {
         oracle = new ChainlinkPriceOracle(admin, address(0));
         pool = new LendingPool(address(oracle));
-        irm = new InterestRateModel();
+        irm = new InterestRateModel(0.02e18, 0.1e18, 0, 1e18, 0.1e18);
         usdc = new MockERC20("USD Coin", "USDC", 6, 0);
         oracle.setFeed(address(usdc), address(new MockAggregatorV3(admin, 8, "USDC", 1e8, true)), 86_400);
         pool.initMarket(address(usdc), address(irm), 0.8e18, 0.85e18, 0.05e18, "qUSDC", "qUSDC");

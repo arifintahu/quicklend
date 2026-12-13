@@ -1,22 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { maxUint256 } from 'viem';
 import { UsersService } from '../../services/UsersService.js';
 import type { IUserRepository } from '../../repositories/interfaces/IUserRepository.js';
-import type { UserPosition, Event } from '../../db/schema.js';
+import type { IBlockchainClient, ICacheService } from '../../services/MarketsService.js';
+import type { Event } from '../../db/schema.js';
 
-function makeUserPosition(overrides: Partial<UserPosition> = {}): UserPosition {
-    return {
-        id: 1,
-        userAddress: '0xabc',
-        asset: '0xtoken',
-        symbol: 'USDC',
-        suppliedBalance: '1000000000',
-        borrowedBalance: '0',
-        isCollateral: true,
-        healthFactor: '2.5',
-        updatedAt: new Date(),
-        ...overrides,
-    };
-}
+const POOL = '0x00000000000000000000000000000000000000a1' as const;
+const UI = '0x00000000000000000000000000000000000000b2' as const;
+const USER = '0x1111111111111111111111111111111111111111';
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
     return {
@@ -34,86 +25,92 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     };
 }
 
-function makeRepository(overrides: Partial<IUserRepository> = {}): IUserRepository {
+function makeRepository(): IUserRepository {
     return {
-        findPositionsByAddress: vi.fn().mockResolvedValue([makeUserPosition()]),
-        findFirstPositionByAddress: vi.fn().mockResolvedValue(makeUserPosition()),
         findEventsByAddress: vi.fn().mockResolvedValue([makeEvent()]),
         upsertPosition: vi.fn().mockResolvedValue(undefined),
-        ...overrides,
+    };
+}
+
+function makeCache(): ICacheService {
+    const store = new Map<string, unknown>();
+    return {
+        get: async <T>(key: string) => (store.has(key) ? (store.get(key) as T) : null),
+        set: async (key: string, value: unknown) => void store.set(key, value),
     };
 }
 
 describe('UsersService', () => {
     let repo: IUserRepository;
+    let readContract: ReturnType<typeof vi.fn>;
+    let chain: IBlockchainClient;
+    let cache: ICacheService;
     let service: UsersService;
 
     beforeEach(() => {
         repo = makeRepository();
-        service = new UsersService(repo);
-    });
-
-    describe('getPositions', () => {
-        it('returns formatted positions for an address', async () => {
-            const result = await service.getPositions('0xabc');
-            expect(result).toHaveLength(1);
-            expect(result[0]).toMatchObject({
-                asset: '0xtoken',
-                symbol: 'USDC',
-                suppliedBalance: '1000000000',
-                borrowedBalance: '0',
-                isCollateral: true,
-            });
-        });
-
-        it('falls back to empty string for null symbol', async () => {
-            repo = makeRepository({
-                findPositionsByAddress: vi.fn().mockResolvedValue([makeUserPosition({ symbol: null })]),
-            });
-            service = new UsersService(repo);
-            const [pos] = await service.getPositions('0xabc');
-            expect(pos.symbol).toBe('');
-        });
-
-        it('delegates to repository with the provided address', async () => {
-            await service.getPositions('0xDEAD');
-            expect(repo.findPositionsByAddress).toHaveBeenCalledWith('0xDEAD');
+        readContract = vi.fn();
+        chain = { readContract } as unknown as IBlockchainClient;
+        cache = makeCache();
+        service = new UsersService(repo, chain, cache, {
+            lendingPoolAddress: POOL,
+            uiDataProviderAddress: UI,
+            uiDataProviderAbi: [],
+            lendingPoolAbi: [],
+            cacheTtl: 10,
         });
     });
 
-    describe('getHealthFactor', () => {
-        it('returns safe status when HF >= 1.5', async () => {
-            const result = await service.getHealthFactor('0xabc');
-            expect(result.status).toBe('safe');
-            expect(result.healthFactor).toBe(2.5);
+    describe('getPositions (chain read)', () => {
+        it('returns live balances, drops empty markets and caches the result', async () => {
+            readContract.mockResolvedValue([
+                { asset: '0xAAA', symbol: 'USDC', suppliedBalance: 1_000_500n, borrowedBalance: 0n, isCollateral: true },
+                { asset: '0xBBB', symbol: 'WETH', suppliedBalance: 0n, borrowedBalance: 0n, isCollateral: false },
+                { asset: '0xCCC', symbol: 'WBTC', suppliedBalance: 0n, borrowedBalance: 42n, isCollateral: false },
+            ]);
+
+            const result = await service.getPositions(USER);
+            expect(result).toEqual([
+                { asset: '0xaaa', symbol: 'USDC', suppliedBalance: '1000500', borrowedBalance: '0', isCollateral: true },
+                { asset: '0xccc', symbol: 'WBTC', suppliedBalance: '0', borrowedBalance: '42', isCollateral: false },
+            ]);
+            expect(readContract).toHaveBeenCalledWith(
+                expect.objectContaining({ address: UI, functionName: 'getUserData', args: [POOL, USER] })
+            );
+
+            await service.getPositions(USER);
+            expect(readContract).toHaveBeenCalledOnce();
         });
 
-        it('returns warning status when 1.2 <= HF < 1.5', async () => {
-            repo = makeRepository({
-                findFirstPositionByAddress: vi.fn().mockResolvedValue(makeUserPosition({ healthFactor: '1.3' })),
+        it('returns nothing when contracts are not configured', async () => {
+            const unconfigured = new UsersService(repo, chain, cache, {
+                uiDataProviderAbi: [],
+                lendingPoolAbi: [],
+                cacheTtl: 10,
             });
-            service = new UsersService(repo);
-            const result = await service.getHealthFactor('0xabc');
-            expect(result.status).toBe('warning');
+            expect(await unconfigured.getPositions(USER)).toEqual([]);
+            expect(readContract).not.toHaveBeenCalled();
         });
 
-        it('returns danger status when 0 < HF < 1.2', async () => {
-            repo = makeRepository({
-                findFirstPositionByAddress: vi.fn().mockResolvedValue(makeUserPosition({ healthFactor: '0.9' })),
-            });
-            service = new UsersService(repo);
-            const result = await service.getHealthFactor('0xabc');
-            expect(result.status).toBe('danger');
+        it('propagates chain errors instead of pretending there are no positions', async () => {
+            readContract.mockRejectedValue(new Error('rpc down'));
+            await expect(service.getPositions(USER)).rejects.toThrow('rpc down');
+        });
+    });
+
+    describe('getHealthFactor (chain read)', () => {
+        it.each([
+            [2_500000000000000000n, 2.5, 'safe'],
+            [1_300000000000000000n, 1.3, 'warning'],
+            [900000000000000000n, 0.9, 'danger'],
+        ])('maps %s to %s / %s', async (raw, hf, status) => {
+            readContract.mockResolvedValue(raw);
+            expect(await service.getHealthFactor(USER)).toEqual({ healthFactor: hf, status });
         });
 
-        it('returns unknown when no position exists', async () => {
-            repo = makeRepository({
-                findFirstPositionByAddress: vi.fn().mockResolvedValue(undefined),
-            });
-            service = new UsersService(repo);
-            const result = await service.getHealthFactor('0xabc');
-            expect(result.status).toBe('unknown');
-            expect(result.healthFactor).toBe(0);
+        it('reports no debt as safe with a null health factor', async () => {
+            readContract.mockResolvedValue(maxUint256);
+            expect(await service.getHealthFactor(USER)).toEqual({ healthFactor: null, status: 'safe' });
         });
     });
 
