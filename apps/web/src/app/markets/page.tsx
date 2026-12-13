@@ -10,20 +10,21 @@ import { PageShell } from '@/components/organisms/PageShell';
 import { RateCurveCard } from '@/components/organisms/RateCurveCard';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useActionModal } from '@/hooks/useActionModal';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useMarkets, type MarketData } from '@/hooks/useMarkets';
 import { useUserPositions } from '@/hooks/useUserPositions';
 import { useWallet } from '@/hooks/useWallet';
 import { formatCurrency } from '@/lib/utils';
 
 const Tile: React.FC<{ label: string; value: string; note: string; isLoading: boolean }> = ({ label, value, note, isLoading }) => (
-    <div className="ledger-card flex-[1_1_220px] px-5 py-4">
+    <div className="ledger-card min-w-0 px-3.5 py-3 md:flex-[1_1_220px] md:px-5 md:py-4">
         <div className="text-sm text-ink-muted">{label}</div>
         {isLoading ? (
             <Skeleton className="my-1 h-8 w-32 bg-line" />
         ) : (
-            <div className="font-data text-[26px] font-medium tabular-nums">{value}</div>
+            <div className="font-data text-[17px] font-medium tabular-nums md:text-[26px]">{value}</div>
         )}
-        <div className="text-[13px] text-ink-muted">{note}</div>
+        <div className="text-xs text-ink-muted md:text-[13px]">{note}</div>
     </div>
 );
 
@@ -36,6 +37,7 @@ export default function MarketsPage() {
     const modal = useActionModal(markets, userPositions);
     const [searchTerm, setSearchTerm] = useState('');
     const [curveSymbol, setCurveSymbol] = useState<string | null>(null);
+    const isMobile = useIsMobile();
 
     // USD totals only count markets with a readable price; the warning above names the others.
     const priced = markets.filter((m) => m.priceAvailable);
@@ -60,8 +62,9 @@ export default function MarketsPage() {
         <PageShell
             title="Markets"
             description="Every asset you can supply or borrow. Rates are variable and move with how much of each pool is in use."
+            shortDescription="Supply to earn, borrow against collateral."
             actions={
-                <div className="flex w-full flex-col gap-1.5 sm:w-[300px]">
+                <div className="flex w-full flex-col gap-1.5 md:w-[300px]">
                     <label htmlFor="market-search" className="text-sm font-medium">
                         Search assets
                     </label>
@@ -79,7 +82,7 @@ export default function MarketsPage() {
         >
             <PriceFeedWarning markets={markets} />
 
-            <section aria-label="Protocol totals" className="flex flex-wrap gap-5">
+            <section aria-label="Protocol totals" className="grid grid-cols-2 gap-2.5 md:flex md:flex-wrap md:gap-5 [&>*:last-child]:col-span-2">
                 <Tile label="Total market size" value={formatCurrency(supplied)} note={`Supplied across ${markets.length} markets`} isLoading={isLoading} />
                 <Tile label="Total available" value={formatCurrency(available)} note="Ready to borrow or withdraw" isLoading={isLoading} />
                 <Tile
@@ -90,7 +93,7 @@ export default function MarketsPage() {
                 />
             </section>
 
-            <section aria-labelledby="markets-list-title" className="ledger-card">
+            <section aria-labelledby="markets-list-title" className={isMobile ? undefined : 'ledger-card'}>
                 <h2 id="markets-list-title" className="sr-only">
                     All markets
                 </h2>
@@ -122,7 +125,13 @@ export default function MarketsPage() {
                     prices, utilization, risk parameters and rate curves.
                 </p>
             ) : (
-                curveMarket && <RateCurveCard market={curveMarket} />
+                curveMarket && (
+                    <RateCurveCard
+                        market={curveMarket}
+                        choices={isMobile ? markets : undefined}
+                        onChoose={(m) => setCurveSymbol(m.symbol)}
+                    />
+                )
             )}
         </PageShell>
     );

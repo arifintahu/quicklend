@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/atoms/Skeleton';
 import type { MarketData } from '@/hooks/useMarkets';
 import { useRateModel } from '@/hooks/useRateModel';
 import { aprToApy, borrowRateAt, utilization } from '@/lib/calculations';
-import { formatAmount, formatPercentage } from '@/lib/utils';
+import { cn, formatAmount, formatPercentage } from '@/lib/utils';
 
 const W = 440;
 const H = 200;
@@ -25,8 +25,15 @@ const Row: React.FC<{ label: string; value: string }> = ({ label, value }) => (
 const cap = (value: number | null, used: number, symbol: string) =>
     value === null ? 'No cap' : `${formatAmount(used)} / ${formatAmount(value)} ${symbol}`;
 
+interface RateCurveCardProps {
+    market: MarketData;
+    /** Markets to pick from inside the card (phones, where the table's Curve buttons are absent). */
+    choices?: MarketData[];
+    onChoose?: (market: MarketData) => void;
+}
+
 /** Borrow APY across utilization for one market, with its current point and parameters. */
-export const RateCurveCard: React.FC<{ market: MarketData }> = ({ market }) => {
+export const RateCurveCard: React.FC<RateCurveCardProps> = ({ market, choices, onChoose }) => {
     const { curve, isLoading, error } = useRateModel(market.asset);
     const now = utilization(market);
 
@@ -75,15 +82,35 @@ export const RateCurveCard: React.FC<{ market: MarketData }> = ({ market }) => {
     }
 
     return (
-        <section aria-labelledby="curve-title" className="ledger-card flex flex-wrap gap-x-10 gap-y-6 p-6">
-            <div className="flex min-w-0 flex-[2_1_420px] flex-col gap-3">
-                <h2 id="curve-title" className="flex items-center gap-2.5 font-display text-lg font-semibold">
-                    <TokenIcon symbol={market.symbol} size="sm" />
-                    {market.symbol} interest rate curve
-                </h2>
+        <section aria-labelledby="curve-title" className="ledger-card flex flex-wrap gap-x-10 gap-y-6 p-4 md:p-6">
+            <div className="flex min-w-0 flex-[2_1_300px] flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="curve-title" className="flex items-center gap-2.5 font-display text-lg font-semibold">
+                        <TokenIcon symbol={market.symbol} size="sm" />
+                        {market.symbol} interest rate curve
+                    </h2>
+                    {choices && onChoose && (
+                        <div role="group" aria-label="Rate curve market" className="flex gap-1.5">
+                            {choices.map((m) => (
+                                <button
+                                    key={m.symbol}
+                                    type="button"
+                                    aria-pressed={m.symbol === market.symbol}
+                                    onClick={() => onChoose(m)}
+                                    className={cn(
+                                        'min-h-11 cursor-pointer rounded-full border px-3 text-[13px] font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink',
+                                        m.symbol === market.symbol ? 'border-ink bg-ink text-white' : 'border-line-strong text-ink'
+                                    )}
+                                >
+                                    {m.symbol}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
                 {chart}
             </div>
-            <dl className="flex flex-[1_1_260px] flex-col gap-2.5 text-sm">
+            <dl className="flex min-w-0 flex-[1_1_240px] flex-col gap-2.5 text-sm">
                 {curve && (
                     <>
                         <Row label="Base rate (APR)" value={formatPercentage(curve.baseRate)} />
