@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/atoms/Skeleton';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
 import { PageShell } from '@/components/organisms/PageShell';
 import { useSettings } from '@/contexts/SettingsContext';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useMarkets } from '@/hooks/useMarkets';
 import { useTransactionHistory } from '@/hooks/useTransactionHistory';
 import { useWallet } from '@/hooks/useWallet';
@@ -27,6 +28,7 @@ export default function HistoryPage() {
     const { markets } = useMarkets();
     const { isConnected, openConnectModal } = useWallet();
     const { settings } = useSettings();
+    const isMobile = useIsMobile();
     const mode = settings.viewMode;
 
     // Local chains have no explorer: the hash is then shown without a link.
@@ -49,11 +51,11 @@ export default function HistoryPage() {
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center gap-1 font-data text-sm text-earn hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
-                {shortHash(hash)} <ExternalLink size={12} aria-hidden="true" />
+                {isMobile ? `${hash.slice(0, 6)}…` : shortHash(hash)} <ExternalLink size={12} aria-hidden="true" />
                 <span className="sr-only">(opens the block explorer)</span>
             </a>
         ) : (
-            <span className="font-data text-sm text-ink-muted">{shortHash(hash)}</span>
+            <span className="font-data text-sm text-ink-muted">{isMobile ? `${hash.slice(0, 6)}…` : shortHash(hash)}</span>
         );
 
     const exportCsv = () => {
@@ -117,15 +119,15 @@ export default function HistoryPage() {
         content = (
             <section aria-label="Activity" className="flex flex-col gap-4">
                 {days.map(({ day, items }) => (
-                    <div key={day} className="ledger-card px-5 pb-1 pt-4">
+                    <div key={day} className="ledger-card px-3.5 pb-0.5 pt-3 md:px-5 md:pb-1 md:pt-4">
                         <h2 className="mb-1 font-display text-sm font-semibold text-ink-muted">{day}</h2>
                         <ul>
                             {items.map((tx, i) => {
                                 const { symbol, known, amount } = resolve(tx);
                                 return (
-                                    <li key={`${tx.txHash}-${i}`} className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line py-3">
+                                    <li key={`${tx.txHash}-${i}`} className="flex items-center gap-x-3 gap-y-1 border-t border-line py-3 md:flex-wrap md:gap-x-5">
                                         {known ? <TokenIcon symbol={symbol} size="sm" /> : <span className="w-6" aria-hidden="true" />}
-                                        <div className="min-w-0 flex-[1_1_240px]">
+                                        <div className="min-w-0 flex-1 md:flex-[1_1_240px]">
                                             <strong className="font-semibold">
                                                 {known
                                                     ? describeActivity(tx.eventName, amount, symbol)
@@ -142,6 +144,35 @@ export default function HistoryPage() {
                         </ul>
                     </div>
                 ))}
+            </section>
+        );
+    } else if (isMobile) {
+        content = (
+            <section aria-label="Activity" className="ledger-card px-3.5">
+                <ul>
+                    {history.map((tx, i) => {
+                        const { symbol, known, amount } = resolve(tx);
+                        return (
+                            <li
+                                key={`${tx.txHash}-${i}`}
+                                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line py-3 last:border-b-0"
+                            >
+                                <span className="font-semibold">
+                                    <span className={ACTION_TONE[tx.eventName] ?? 'text-ink'}>{describeEvent(tx.eventName)}</span>{' '}
+                                    <span className={known ? undefined : 'font-data text-sm text-ink-muted'}>{symbol}</span>
+                                </span>
+                                <span className="text-right font-data">{amount}</span>
+                                <span className="text-xs text-ink-muted">
+                                    <span className="font-data">
+                                        {dayOf(tx.timestamp)} · {timeOf(tx.timestamp)}
+                                    </span>{' '}
+                                    · block <span className="font-data">{Number(tx.blockNumber).toLocaleString('en-US')}</span>
+                                </span>
+                                <span className="text-right">{hashCell(tx.txHash)}</span>
+                            </li>
+                        );
+                    })}
+                </ul>
             </section>
         );
     } else {
@@ -198,6 +229,7 @@ export default function HistoryPage() {
         <PageShell
             title="History"
             description="Your confirmed transactions on QuickLend, newest first."
+            shortDescription="Confirmed transactions, newest first."
             actions={
                 mode === 'pro' && history.length > 0 ? (
                     <button type="button" className="btn-ledger" onClick={exportCsv}>
