@@ -1,6 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo } from 'react';
+import { useStoredValue, writeStoredValue } from '@/hooks/useStoredValue';
+
+const STORAGE_KEY = 'quicklend_settings';
 
 export type ViewMode = 'simple' | 'pro';
 
@@ -23,43 +26,35 @@ const SettingsContext = createContext<SettingsContextValue>({
   updateSettings: () => {},
 });
 
-export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState<Settings>(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('quicklend_settings');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          // Older versions also stored currency and language; they are ignored and dropped on the next save.
-          return {
-            ...defaultSettings,
-            ...(parsed.viewMode === 'simple' || parsed.viewMode === 'pro' ? { viewMode: parsed.viewMode as ViewMode } : {}),
-          };
-        }
-      }
-    } catch {
-      // ignore parse/storage errors
-    }
+/** Saved settings, ignoring anything invalid. Older versions also stored currency and language; they are dropped on the next save. */
+function parseSettings(raw: string | null | undefined): Settings {
+  if (!raw) return defaultSettings;
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      ...defaultSettings,
+      ...(parsed?.viewMode === 'simple' || parsed?.viewMode === 'pro' ? { viewMode: parsed.viewMode as ViewMode } : {}),
+    };
+  } catch {
     return defaultSettings;
-  });
+  }
+}
 
-  const updateSettings = (partial: Partial<Settings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...partial };
-      try {
-        localStorage.setItem('quicklend_settings', JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
+/**
+ * Settings saved in this browser. The server and the hydration render use the defaults; the saved
+ * values apply right after, so the HTML always matches.
+ */
+export function SettingsProvider({ children }: { children: React.ReactNode }) {
+  const raw = useStoredValue(STORAGE_KEY);
+  const settings = useMemo(() => parseSettings(raw), [raw]);
 
-  return (
-    <SettingsContext.Provider value={{ settings, updateSettings }}>
-      {children}
-    </SettingsContext.Provider>
+  const updateSettings = useCallback(
+    (partial: Partial<Settings>) => writeStoredValue(STORAGE_KEY, JSON.stringify({ ...settings, ...partial })),
+    [settings]
   );
+
+  const value = useMemo(() => ({ settings, updateSettings }), [settings, updateSettings]);
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 
 export function useSettings() {

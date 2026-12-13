@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { PriceFeedWarning } from '@/components/molecules/PriceFeedWarning';
 import { AccountSummary } from '@/components/organisms/AccountSummary';
@@ -17,7 +17,10 @@ import { useActionModal } from '@/hooks/useActionModal';
 import type { MarketData } from '@/hooks/useMarkets';
 import { useMarkets } from '@/hooks/useMarkets';
 import { useUserPositions } from '@/hooks/useUserPositions';
+import { useStoredValue, writeStoredValue } from '@/hooks/useStoredValue';
 import { useWallet } from '@/hooks/useWallet';
+
+const WELCOMED_KEY = 'quicklend_welcomed';
 
 export default function Dashboard() {
     const { markets, isLoading: marketsLoading } = useMarkets();
@@ -28,17 +31,9 @@ export default function Dashboard() {
     const modal = useActionModal(markets, userPositions);
     const { setSelectedAsset, healthData } = modal;
 
-    const [showWelcome, setShowWelcome] = useState(() => {
-        if (typeof window !== 'undefined') {
-            return !localStorage.getItem('quicklend_welcomed');
-        }
-        return false;
-    });
-
-    const handleCloseWelcome = () => {
-        localStorage.setItem('quicklend_welcomed', '1');
-        setShowWelcome(false);
-    };
+    // Shown once per browser. Undefined while hydrating, so the server and first client render agree.
+    const showWelcome = useStoredValue(WELCOMED_KEY) === null;
+    const handleCloseWelcome = () => writeStoredValue(WELCOMED_KEY, '1');
 
     const hasSupply = userPositions.some((p) => p.suppliedAmount > 0);
     // From balances, not USD totals: a missing price feed must not hide a loan.
