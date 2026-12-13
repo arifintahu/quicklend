@@ -16,10 +16,12 @@ interface PageShellProps {
     children: React.ReactNode;
     /** Rendered after <main>, e.g. modals. */
     overlays?: React.ReactNode;
+    /** Phones only: leave out the Simple/Pro switch beside the title (Settings carries it itself). */
+    hideModeToggle?: boolean;
 }
 
 /** Light page frame shared by the redesigned pages: header, title row and content column. */
-export const PageShell: React.FC<PageShellProps> = ({ title, description, shortDescription, actions, children, overlays }) => {
+export const PageShell: React.FC<PageShellProps> = ({ title, description, shortDescription, actions, children, overlays, hideModeToggle }) => {
     const isMobile = useIsMobile();
 
     let heading: React.ReactNode;
@@ -36,7 +38,7 @@ export const PageShell: React.FC<PageShellProps> = ({ title, description, shortD
                     ) : (
                         <h1 className="sr-only">{title}</h1>
                     )}
-                    <ViewModeToggle className="ml-auto" />
+                    {!hideModeToggle && <ViewModeToggle className="ml-auto" />}
                 </div>
                 {actions}
             </>

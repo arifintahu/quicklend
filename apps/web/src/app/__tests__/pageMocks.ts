@@ -6,6 +6,7 @@ import * as useProtocolHealthModule from '@/hooks/useProtocolHealth';
 import * as useLendingActionsModule from '@/hooks/useLendingActions';
 import * as useWalletBalanceModule from '@/hooks/useWalletBalance';
 import * as useWalletModule from '@/hooks/useWallet';
+import { appChain } from '@/lib/wagmi';
 
 const market = (m: Partial<useMarketsModule.MarketData> & Pick<useMarketsModule.MarketData, 'asset' | 'symbol'>): useMarketsModule.MarketData => ({
     decimals: 18,
@@ -68,10 +69,14 @@ export const USDC_DEBT: useUserPositionsModule.UserPosition = {
 
 export const openConnectModal = vi.fn();
 export const setCollateral = vi.fn();
+export const disconnect = vi.fn();
+export const switchToAppChain = vi.fn();
 
 export function mockPageHooks(positions: useUserPositionsModule.UserPosition[] = [], isConnected = true) {
     openConnectModal.mockReset();
     setCollateral.mockReset();
+    disconnect.mockReset();
+    switchToAppChain.mockReset();
     vi.spyOn(useMarketsModule, 'useMarkets').mockReturnValue({
         markets: MARKETS,
         isLoading: false,
@@ -90,12 +95,14 @@ export function mockPageHooks(positions: useUserPositionsModule.UserPosition[] =
     } as ReturnType<typeof useUserPositionsModule.useUserPositions>);
     vi.spyOn(useWalletModule, 'useWallet').mockReturnValue({
         address: isConnected ? '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' : undefined,
-        chain: undefined,
+        chain: isConnected ? { id: appChain.id } : undefined,
         isConnected,
         isConnecting: false,
         openConnectModal,
         openAccountModal: vi.fn(),
-        disconnect: vi.fn(),
+        disconnect,
+        switchToAppChain,
+        isSwitchingChain: false,
         displayAddress: isConnected ? '0xf39F...2266' : null,
     } as unknown as ReturnType<typeof useWalletModule.useWallet>);
     vi.spyOn(useProtocolHealthModule, 'useProtocolHealth').mockReturnValue({
