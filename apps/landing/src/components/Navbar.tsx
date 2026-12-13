@@ -12,10 +12,10 @@ const navLinks = [
 export default function Navbar() {
   return (
     <header className="border-b border-line">
-      <div className="wrap flex flex-wrap items-center gap-x-8 gap-y-3 py-3.5">
+      <div className="wrap flex flex-wrap items-center gap-x-8 gap-y-3 py-3 md:py-3.5">
         <Link
           href="/"
-          className="flex items-center gap-2.5 font-display text-xl font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="flex items-center gap-2 font-display text-lg font-bold text-ink md:gap-2.5 md:text-xl focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <RunwayMark />
           QuickLend

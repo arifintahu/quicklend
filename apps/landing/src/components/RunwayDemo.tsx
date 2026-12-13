@@ -25,12 +25,12 @@ export default function RunwayDemo() {
   const pos = Math.min(94, Math.max(6, ((hf - GAUGE_MIN) / GAUGE_SPAN) * 100));
 
   return (
-    <div className="card flex min-w-0 flex-col gap-5 border-ink shadow-[6px_6px_0_#101814]">
+    <div className="card flex min-w-0 flex-col gap-3.5 border-[1.5px] border-ink shadow-[4px_4px_0_#101814] max-md:p-4 md:gap-5 md:shadow-[6px_6px_0_#101814]">
       <div className="flex items-center justify-between gap-3">
         <p className="eyebrow">Try it · example position</p>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${zone.chip}`}>{zone.label}</span>
       </div>
-      <p aria-live="polite" className="font-display text-[26px] font-semibold leading-tight">
+      <p aria-live="polite" className="font-display text-[21px] font-semibold leading-tight md:text-[26px]">
         {hf < 1
           ? "At this value, part of the collateral would be sold to repay the loan."
           : `Collateral can lose another ${room}% of its value before liquidation.`}

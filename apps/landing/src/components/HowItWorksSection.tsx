@@ -21,19 +21,19 @@ const steps = [
 
 export default function HowItWorksSection() {
   return (
-    <section id="how" aria-labelledby="how-title" className="wrap flex flex-col gap-8 pt-[88px]">
+    <section id="how" aria-labelledby="how-title" className="wrap flex flex-col gap-4 pt-10 md:gap-8 md:pt-[88px]">
       <div className="flex flex-col gap-2.5">
         <p className="eyebrow">How it works</p>
-        <h2 id="how-title" className="font-display text-4xl font-semibold leading-tight">
+        <h2 id="how-title" className="font-display text-[26px] font-semibold leading-tight md:text-4xl">
           Three steps, each one explained before you sign.
         </h2>
       </div>
-      <ol className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-5">
+      <ol className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-2.5 md:gap-5">
         {steps.map((s) => (
-          <li key={s.tag} className="card flex flex-col gap-2.5">
+          <li key={s.tag} className="card flex flex-col gap-1.5 max-md:p-4 md:gap-2.5">
             <span className={`font-data text-sm font-medium ${s.tone}`}>{s.tag}</span>
-            <h3 className="font-display text-xl font-semibold">{s.title}</h3>
-            <p className="text-ink-muted">{s.body}</p>
+            <h3 className="font-display text-lg font-semibold md:text-xl">{s.title}</h3>
+            <p className="text-[15px] text-ink-muted md:text-base">{s.body}</p>
           </li>
         ))}
       </ol>
