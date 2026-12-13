@@ -29,44 +29,29 @@ test.describe('Page Navigation', () => {
 
     test('navigates to portfolio page', async ({ page }) => {
         await page.goto('/portfolio');
-        await expect(page.getByText('Net Worth')).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Supplied Assets' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Borrowed Assets' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Portfolio', level: 1 })).toBeVisible();
     });
 
-    test('portfolio shows Coming Soon for rewards', async ({ page }) => {
+    test('portfolio asks to connect without a wallet', async ({ page }) => {
         await page.goto('/portfolio');
-        await expect(page.getByText('Coming Soon')).toBeVisible();
-    });
-
-    test('portfolio shows empty states without wallet', async ({ page }) => {
-        await page.goto('/portfolio');
-        await expect(page.getByText('No supplied assets')).toBeVisible();
-        await expect(page.getByText('No borrowed assets')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Connect your wallet to see your portfolio.' })).toBeVisible();
     });
 
     test('navigates to markets page', async ({ page }) => {
         await page.goto('/markets');
-        await expect(page.getByText('Total Market Size')).toBeVisible();
-        await expect(page.getByText('Total Available')).toBeVisible();
-        await expect(page.getByText('Total Borrows')).toBeVisible();
+        await expect(page.getByText('Total market size', { exact: true })).toBeVisible();
+        await expect(page.getByText('Total available', { exact: true })).toBeVisible();
+        await expect(page.getByText('Total borrows', { exact: true })).toBeVisible();
     });
 
     test('markets page has search functionality', async ({ page }) => {
         await page.goto('/markets');
-        const searchInput = page.getByPlaceholder('Search assets...');
-        await expect(searchInput).toBeVisible();
+        await expect(page.getByLabel('Search assets')).toBeVisible();
     });
 
-    test('navigates to history page', async ({ page }) => {
+    test('history asks to connect without a wallet', async ({ page }) => {
         await page.goto('/history');
-        // Should show empty state since no wallet is connected
-        await expect(page.getByText('No transactions yet')).toBeVisible();
-    });
-
-    test('history empty state shows helper text', async ({ page }) => {
-        await page.goto('/history');
-        await expect(page.getByText('Your transaction history will appear here')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Connect your wallet to see your history.' })).toBeVisible();
     });
 });
 
@@ -90,7 +75,7 @@ test.describe('Sidebar Navigation', () => {
         if (await portfolioLink.isVisible()) {
             await portfolioLink.click();
             await expect(page).toHaveURL(/portfolio/);
-            await expect(page.getByText('Net Worth')).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Portfolio', level: 1 })).toBeVisible();
         }
     });
 });

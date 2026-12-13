@@ -1,180 +1,99 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import MarketsPage from '../markets/page';
-import * as useMarketsModule from '@/hooks/useMarkets';
-import * as useUserPositionsModule from '@/hooks/useUserPositions';
-import * as useLendingActionsModule from '@/hooks/useLendingActions';
-import * as useWalletBalanceModule from '@/hooks/useWalletBalance';
-import * as useProtocolHealthModule from '@/hooks/useProtocolHealth';
+import { SettingsProvider } from '@/contexts/SettingsContext';
+import * as useRateModelModule from '@/hooks/useRateModel';
+import { mockPageHooks, openConnectModal, usePro } from './pageMocks';
 
 vi.mock('@/hooks/useMarkets');
 vi.mock('@/hooks/useUserPositions');
 vi.mock('@/hooks/useLendingActions');
 vi.mock('@/hooks/useWalletBalance');
 vi.mock('@/hooks/useProtocolHealth');
-
-vi.mock('@/components/organisms/Sidebar', () => ({
-    Sidebar: () => <nav data-testid="sidebar">Sidebar</nav>,
-}));
-vi.mock('@/components/organisms/Navbar', () => ({
-    Navbar: () => <header data-testid="navbar">Navbar</header>,
-}));
-vi.mock('@/components/organisms/MarketsTable', () => ({
-    MarketsTable: ({ markets }: { markets: unknown[] }) => (
-        <table data-testid="markets-table">
-            <tbody>
-                <tr><td>{markets.length} markets</td></tr>
-            </tbody>
-        </table>
+vi.mock('@/hooks/useWallet');
+vi.mock('@/hooks/useRateModel');
+vi.mock('@/components/organisms/ActionCard', () => ({
+    ActionCard: ({ asset, action }: { asset: { symbol: string }; action: string }) => (
+        <div data-testid="action-card">
+            {action} {asset.symbol}
+        </div>
     ),
 }));
 
-const mockMarkets: useMarketsModule.MarketData[] = [
-    {
-        asset: '0x1111',
-        symbol: 'USDC',
-        decimals: 6,
-        ltv: 0.8,
-        liquidationThreshold: 0.85,
-        supplyAPY: 0.03,
-        borrowAPY: 0.05,
-        totalSupplied: 1_000_000,
-        totalBorrowed: 500_000,
-        availableLiquidity: 500_000,
-        price: 1,
-        priceAvailable: true,
-        supplyCap: null,
-        borrowCap: null,
-        borrowFrozen: false,
-    },
-    {
-        asset: '0x2222',
-        symbol: 'WETH',
-        decimals: 18,
-        ltv: 0.75,
-        liquidationThreshold: 0.8,
-        supplyAPY: 0.02,
-        borrowAPY: 0.04,
-        totalSupplied: 10_000,
-        totalBorrowed: 5_000,
-        availableLiquidity: 5_000,
-        price: 2500,
-        priceAvailable: true,
-        supplyCap: null,
-        borrowCap: null,
-        borrowFrozen: false,
-    },
-];
+const renderPage = () =>
+    render(
+        <SettingsProvider>
+            <MarketsPage />
+        </SettingsProvider>
+    );
+
+const rowOf = (symbol: string) => {
+    const row = screen.queryAllByRole('row').find((r) => within(r).queryByRole('rowheader', { name: symbol }));
+    if (!row) throw new Error(`No row for ${symbol}`);
+    return row;
+};
 
 describe('Markets Page', () => {
     beforeEach(() => {
-        vi.spyOn(useMarketsModule, 'useMarkets').mockReturnValue({
-            markets: mockMarkets,
+        localStorage.clear();
+        mockPageHooks();
+        vi.spyOn(useRateModelModule, 'useRateModel').mockReturnValue({
+            curve: { baseRate: 0.008, slope1: 0.06, slope2: 0.6, optimalUtilization: 0.9, reserveFactor: 0.1 },
             isLoading: false,
             error: null,
-            refetch: vi.fn(),
-            isConfigured: true,
-        });
-        vi.spyOn(useUserPositionsModule, 'useUserPositions').mockReturnValue({
-            positions: [],
-            userPositions: [],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
-        vi.spyOn(useLendingActionsModule, 'useLendingActions').mockReturnValue({
-            faucet: vi.fn(),
-            supply: vi.fn(),
-            withdraw: vi.fn(),
-            borrow: vi.fn(),
-            repay: vi.fn(),
-            setCollateral: vi.fn(),
-            liquidate: vi.fn(),
-            txHash: undefined,
-            isPending: false,
-            isConfirming: false,
-            isSuccess: false,
-            error: null,
-            reset: vi.fn(),
-            isConnected: true,
-            address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
-        });
-        vi.spyOn(useWalletBalanceModule, 'useWalletBalance').mockReturnValue({
-            balance: 0,
-            isLoading: false,
-            refetch: vi.fn(),
-        });
-        vi.spyOn(useProtocolHealthModule, 'useProtocolHealth').mockReturnValue({
-            healthFactor: 0,
-            status: 'none',
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConnected: true,
         });
     });
 
-    it('renders market stats', () => {
-        render(<MarketsPage />);
-
-        expect(screen.getByText('Total Market Size')).toBeInTheDocument();
-        expect(screen.getByText('Total Available')).toBeInTheDocument();
-        expect(screen.getByText('Total Borrows')).toBeInTheDocument();
+    it('totals the markets in USD', () => {
+        renderPage();
+        // USDC 1,000,000 × $1 + WETH 10,000 × $2,500
+        expect(screen.getByText('$26,000,000.00')).toBeInTheDocument();
+        expect(screen.getByText('50% of supplied funds in use')).toBeInTheDocument();
     });
 
-    it('calculates total market size correctly', () => {
-        render(<MarketsPage />);
-
-        // USDC: 1M * $1 = $1M, WETH: 10K * $2500 = $25M -> Total = $26M
-        // Value appears in stat card and TVL trust signal
-        const matches = screen.getAllByText('$26,000,000.00');
-        expect(matches.length).toBeGreaterThanOrEqual(1);
+    it('shows what you earn and pay in Simple mode', () => {
+        renderPage();
+        expect(screen.getByRole('columnheader', { name: 'You earn (APY)' })).toBeInTheDocument();
+        expect(within(rowOf('USDC')).getByText('3.00%')).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: /interest rate curve/ })).not.toBeInTheDocument();
     });
 
-    it('renders search input', () => {
-        render(<MarketsPage />);
+    it('filters by search and says when nothing matches', () => {
+        renderPage();
+        const search = screen.getByLabelText('Search assets');
 
-        const searchInput = screen.getByPlaceholderText('Search assets...');
-        expect(searchInput).toBeInTheDocument();
+        fireEvent.change(search, { target: { value: 'eth' } });
+        expect(rowOf('WETH')).toBeInTheDocument();
+        expect(screen.queryByRole('rowheader', { name: 'USDC' })).not.toBeInTheDocument();
+
+        fireEvent.change(search, { target: { value: 'doge' } });
+        expect(screen.getByText('No markets match “doge”.')).toBeInTheDocument();
     });
 
-    it('filters markets by search term', () => {
-        render(<MarketsPage />);
-
-        const searchInput = screen.getByPlaceholderText('Search assets...');
-        fireEvent.change(searchInput, { target: { value: 'WETH' } });
-
-        // Should show only 1 market (WETH)
-        expect(screen.getByText('1 markets')).toBeInTheDocument();
+    it('opens the action card when connected, the wallet modal when not', () => {
+        renderPage();
+        fireEvent.click(within(rowOf('WETH')).getByRole('button', { name: 'Borrow' }));
+        expect(screen.getByTestId('action-card')).toHaveTextContent('borrow WETH');
     });
 
-    it('shows all markets when search is empty', () => {
-        render(<MarketsPage />);
-
-        expect(screen.getByText('2 markets')).toBeInTheDocument();
+    it('asks a disconnected visitor to connect first', () => {
+        mockPageHooks([], false);
+        renderPage();
+        fireEvent.click(within(rowOf('USDC')).getByRole('button', { name: 'Supply' }));
+        expect(openConnectModal).toHaveBeenCalled();
+        expect(screen.queryByTestId('action-card')).not.toBeInTheDocument();
     });
 
-    it('shows 0 markets for non-matching search', () => {
-        render(<MarketsPage />);
+    it('shows the rate curve of the chosen market in Pro mode', () => {
+        usePro();
+        renderPage();
 
-        const searchInput = screen.getByPlaceholderText('Search assets...');
-        fireEvent.change(searchInput, { target: { value: 'XYZ' } });
+        expect(screen.getByRole('heading', { name: 'USDC interest rate curve' })).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: /kink/ })).toBeInTheDocument();
+        expect(screen.getByText('Kink', { selector: 'dt' }).nextSibling).toHaveTextContent('90.00%');
 
-        expect(screen.getByText('0 markets')).toBeInTheDocument();
-    });
-
-    it('renders the markets table', () => {
-        render(<MarketsPage />);
-
-        expect(screen.getByTestId('markets-table')).toBeInTheDocument();
-    });
-
-    it('does not render a Filter button', () => {
-        render(<MarketsPage />);
-
-        // Filter button was removed as it had no functionality
-        expect(screen.queryByText('Filter')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Show WETH rate curve' }));
+        expect(screen.getByRole('heading', { name: 'WETH interest rate curve' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Show WETH rate curve' })).toHaveAttribute('aria-pressed', 'true');
     });
 });

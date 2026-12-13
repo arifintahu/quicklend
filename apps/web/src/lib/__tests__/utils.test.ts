@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cn, describeEvent, formatAmount, formatCurrency, formatPercentage, formatTokenAmount } from '../utils';
+import { cn, describeActivity, describeEvent, formatAmount, formatCurrency, formatPercentage, formatTokenAmount } from '../utils';
 
 describe('cn (className utility)', () => {
     it('merges class names', () => {
@@ -83,5 +83,24 @@ describe('formatAmount', () => {
         expect(formatAmount(4665)).toBe('4,665');
         expect(formatAmount(0.0625)).toBe('0.0625');
         expect(formatAmount(2.123456)).toBe('2.1235');
+    });
+});
+
+describe('describeActivity', () => {
+    it('writes pool actions as plain sentences', () => {
+        expect(describeActivity('Supply', '1,200', 'USDC')).toBe('You supplied 1,200 USDC');
+        expect(describeActivity('Withdraw', '0.5', 'WETH')).toBe('You withdrew 0.5 WETH');
+        expect(describeActivity('Borrow', '10', 'USDC')).toBe('You borrowed 10 USDC');
+        expect(describeActivity('Repay', '10', 'USDC')).toBe('You repaid 10 USDC');
+    });
+
+    it('describes collateral switches without an amount', () => {
+        expect(describeActivity('ReserveUsedAsCollateralEnabled', '-', 'WETH')).toBe('You turned on WETH as collateral');
+        expect(describeActivity('ReserveUsedAsCollateralDisabled', '-', 'WETH')).toBe('You turned off WETH as collateral');
+    });
+
+    it('falls back to the event label for everything else', () => {
+        expect(describeActivity('Liquidate', '5', 'USDC')).toBe('Liquidation · 5 USDC');
+        expect(describeActivity('qTokenTransferOut', '1', 'WETH')).toBe('Sent qTokens · 1 WETH');
     });
 });

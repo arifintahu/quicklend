@@ -32,6 +32,7 @@ export const TokenIcon: React.FC<TokenIconProps> = ({ symbol, size = 'md', class
 
     return (
         <div
+            aria-hidden="true"
             className={`${sizeClasses[size]} rounded-full flex items-center justify-center font-bold text-white flex-shrink-0 ${className}`}
             style={{ backgroundColor: bgColor ?? '#374151' }}
         >

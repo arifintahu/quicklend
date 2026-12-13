@@ -1,241 +1,123 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import HistoryPage from '../history/page';
+import { SettingsProvider } from '@/contexts/SettingsContext';
 import * as useTransactionHistoryModule from '@/hooks/useTransactionHistory';
-import * as useMarketsModule from '@/hooks/useMarkets';
+import type { TransactionEvent } from '@/lib/api';
+import { mockPageHooks, usePro } from './pageMocks';
 
 vi.mock('@/hooks/useTransactionHistory');
 vi.mock('@/hooks/useMarkets');
+vi.mock('@/hooks/useUserPositions');
+vi.mock('@/hooks/useLendingActions');
+vi.mock('@/hooks/useWalletBalance');
+vi.mock('@/hooks/useProtocolHealth');
+vi.mock('@/hooks/useWallet');
 
-vi.mock('@/components/organisms/Sidebar', () => ({
-    Sidebar: () => <nav data-testid="sidebar">Sidebar</nav>,
-}));
-vi.mock('@/components/organisms/Navbar', () => ({
-    Navbar: () => <header data-testid="navbar">Navbar</header>,
-}));
+const TXS: TransactionEvent[] = [
+    {
+        txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
+        blockNumber: '1234',
+        eventName: 'Supply',
+        asset: '0x1111111111111111111111111111111111111111',
+        amount: '1500000', // 1.5 USDC
+        timestamp: '2026-01-02T10:00:00Z',
+    },
+    {
+        txHash: '0xdef456abc123def456abc123def456abc123def456abc123def456abc123def4',
+        blockNumber: '1200',
+        eventName: 'Borrow',
+        asset: '0x2222222222222222222222222222222222222222',
+        amount: '500000000000000000', // 0.5 WETH
+        timestamp: '2026-01-01T10:00:00Z',
+    },
+];
+
+const refetch = vi.fn();
+
+function mockHistory(history: TransactionEvent[], extra: Partial<ReturnType<typeof useTransactionHistoryModule.useTransactionHistory>> = {}) {
+    vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
+        history,
+        pagination: { page: 1, limit: 20 },
+        isLoading: false,
+        error: null,
+        refetch,
+        ...extra,
+    } as ReturnType<typeof useTransactionHistoryModule.useTransactionHistory>);
+}
+
+const renderPage = () =>
+    render(
+        <SettingsProvider>
+            <HistoryPage />
+        </SettingsProvider>
+    );
 
 describe('History Page', () => {
     beforeEach(() => {
-        vi.clearAllMocks();
-        vi.spyOn(useMarketsModule, 'useMarkets').mockReturnValue({
-            markets: [],
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-            isConfigured: false,
-        });
+        localStorage.clear();
+        refetch.mockReset();
+        mockPageHooks();
     });
 
-    it('shows loading spinner when loading', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [],
-            pagination: { page: 1, limit: 20 },
-            isLoading: true,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        // Should show loader (Loader2 svg is rendered)
-        const loader = document.querySelector('.animate-spin');
-        expect(loader).toBeInTheDocument();
+    it('asks a disconnected visitor to connect', () => {
+        mockPageHooks([], false);
+        mockHistory([]);
+        renderPage();
+        expect(screen.getByRole('heading', { name: 'Connect your wallet to see your history.' })).toBeInTheDocument();
     });
 
-    it('shows empty state when no transactions', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
+    it('shows a loading state', () => {
+        mockHistory([], { isLoading: true });
+        renderPage();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading history');
+    });
 
-        render(<HistoryPage />);
+    it('reports a failed load with a retry, never an empty list', () => {
+        mockHistory([], { error: new Error('down') });
+        renderPage();
+        expect(screen.getByRole('alert')).toHaveTextContent('History could not be loaded.');
+        expect(screen.queryByText('No transactions yet')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(refetch).toHaveBeenCalled();
+    });
 
+    it('shows the empty state', () => {
+        mockHistory([]);
+        renderPage();
         expect(screen.getByText('No transactions yet')).toBeInTheDocument();
-        expect(screen.getByText('Your transaction history will appear here once you supply or borrow')).toBeInTheDocument();
     });
 
-    it('renders transaction rows', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111111111111111111111111111111111111111',
-                    amount: '1000000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-                {
-                    txHash: '0xdef456abc123def456abc123def456abc123def456abc123def456abc123def4',
-                    blockNumber: '200',
-                    eventName: 'Borrow',
-                    asset: '0x2222222222222222222222222222222222222222',
-                    amount: '500000',
-                    timestamp: '2026-01-02T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        expect(screen.getByText('Supply')).toBeInTheDocument();
-        expect(screen.getByText('Borrow')).toBeInTheDocument();
-        expect(screen.getByText('1000000')).toBeInTheDocument();
-        expect(screen.getByText('500000')).toBeInTheDocument();
+    it('writes activity as sentences grouped by day in Simple mode', () => {
+        mockHistory(TXS);
+        renderPage();
+        expect(screen.getByText('You supplied 1.5 USDC')).toBeInTheDocument();
+        expect(screen.getByText('You borrowed 0.5 WETH')).toBeInTheDocument();
+        expect(screen.getAllByRole('listitem')).toHaveLength(2);
+        expect(screen.getByText('0xabc1…abc1')).toBeInTheDocument();
     });
 
-    it('displays Confirmed status badge', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111111111111111111111111111111111111111',
-                    amount: '1000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        expect(screen.getByText('Confirmed')).toBeInTheDocument();
+    it('labels tokens that are no longer listed instead of printing raw units in a sentence', () => {
+        mockHistory([{ ...TXS[0], asset: '0x9999999999999999999999999999999999999999', amount: '10000000000000000000' }]);
+        renderPage();
+        expect(screen.getByText('Supply · unlisted token 0x9999…9999')).toBeInTheDocument();
+        expect(screen.queryByText(/10000000000000000000/)).not.toBeInTheDocument();
     });
 
-    it('shortens tx hash display', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111111111111111111111111111111111111111',
-                    amount: '1000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        // Hash should be shortened: 0xabc1...abc1
-        expect(screen.getByText('0xabc1...abc1')).toBeInTheDocument();
+    it('lists block numbers and offers CSV export in Pro mode', () => {
+        usePro();
+        mockHistory(TXS);
+        renderPage();
+        expect(screen.getByRole('columnheader', { name: 'Block' })).toBeInTheDocument();
+        expect(screen.getByText('1,234')).toBeInTheDocument();
+        expect(screen.getByRole('rowheader', { name: 'Supply' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Export this page (CSV)' })).toBeInTheDocument();
     });
 
-    it('renders table headers', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111',
-                    amount: '1000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        expect(screen.getByText('Action')).toBeInTheDocument();
-        expect(screen.getByText('Asset')).toBeInTheDocument();
-        expect(screen.getByText('Amount')).toBeInTheDocument();
-        expect(screen.getByText('Status')).toBeInTheDocument();
-        expect(screen.getByText('Time')).toBeInTheDocument();
-        expect(screen.getByText('Tx Hash')).toBeInTheDocument();
-    });
-
-    it('shows pagination controls with transactions', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111',
-                    amount: '1000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        expect(screen.getByText('Previous')).toBeInTheDocument();
-        expect(screen.getByText('Next')).toBeInTheDocument();
-        expect(screen.getByText('Page 1')).toBeInTheDocument();
-    });
-
-    it('disables Previous button on page 1', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111',
-                    amount: '1000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        const prevButton = screen.getByText('Previous').closest('button');
-        expect(prevButton).toBeDisabled();
-    });
-
-    it('applies correct color classes for Supply action', () => {
-        vi.spyOn(useTransactionHistoryModule, 'useTransactionHistory').mockReturnValue({
-            history: [
-                {
-                    txHash: '0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1',
-                    blockNumber: '100',
-                    eventName: 'Supply',
-                    asset: '0x1111',
-                    amount: '1000',
-                    timestamp: '2026-01-01T00:00:00Z',
-                },
-            ],
-            pagination: { page: 1, limit: 20 },
-            isLoading: false,
-            error: null,
-            refetch: vi.fn(),
-        });
-
-        render(<HistoryPage />);
-
-        const supplyCell = screen.getByText('Supply');
-        expect(supplyCell.className).toContain('text-[#42e695]');
+    it('disables Next on a short page', () => {
+        mockHistory(TXS);
+        renderPage();
+        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
     });
 });

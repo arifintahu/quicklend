@@ -43,12 +43,29 @@ const EVENT_LABELS: Record<string, string> = {
   qTokenTransferOut: 'Sent qTokens',
   qTokenTransferIn: 'Received qTokens',
   BadDebtWrittenOff: 'Debt written off',
+  Liquidate: 'Liquidation',
   MarketInitialized: 'Market listed',
 };
 
 /** Readable label for an indexed event name. */
 export function describeEvent(eventName: string) {
   return EVENT_LABELS[eventName] ?? eventName;
+}
+
+const ACTIVITY_VERBS: Record<string, string> = {
+  Supply: 'supplied',
+  Withdraw: 'withdrew',
+  Borrow: 'borrowed',
+  Repay: 'repaid',
+};
+
+/** One history entry as a plain sentence, e.g. "You supplied 1,200 USDC". */
+export function describeActivity(eventName: string, amount: string, symbol: string) {
+  const verb = ACTIVITY_VERBS[eventName];
+  if (verb) return `You ${verb} ${amount} ${symbol}`;
+  if (eventName === 'ReserveUsedAsCollateralEnabled') return `You turned on ${symbol} as collateral`;
+  if (eventName === 'ReserveUsedAsCollateralDisabled') return `You turned off ${symbol} as collateral`;
+  return `${describeEvent(eventName)} · ${amount} ${symbol}`;
 }
 
 export function formatPercentage(value: number) {

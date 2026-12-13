@@ -1,179 +1,228 @@
 "use client";
 
 import React, { useState } from 'react';
-import { Sidebar } from '@/components/organisms/Sidebar';
-import { Navbar } from '@/components/organisms/Navbar';
-import { GlassCard } from '@/components/atoms/GlassCard';
+import { ExternalLink } from 'lucide-react';
+import { Skeleton } from '@/components/atoms/Skeleton';
 import { TokenIcon } from '@/components/atoms/TokenIcon';
-import { useTransactionHistory } from '@/hooks/useTransactionHistory';
+import { PageShell } from '@/components/organisms/PageShell';
+import { useSettings } from '@/contexts/SettingsContext';
 import { useMarkets } from '@/hooks/useMarkets';
-import { cn, describeEvent, formatTokenAmount } from '@/lib/utils';
+import { useTransactionHistory } from '@/hooks/useTransactionHistory';
+import { useWallet } from '@/hooks/useWallet';
+import type { TransactionEvent } from '@/lib/api';
+import { describeActivity, describeEvent, formatTokenAmount } from '@/lib/utils';
 import { appChain } from '@/lib/wagmi';
-import { motion } from 'framer-motion';
-import { ExternalLink, CheckCircle, Clock, XCircle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+
+const PAGE_SIZE = 20;
+
+const shortHash = (hash: string) => (hash ? `${hash.slice(0, 6)}…${hash.slice(-4)}` : '');
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+const ACTION_TONE: Record<string, string> = { Supply: 'text-earn', Repay: 'text-earn', Borrow: 'text-owe', Withdraw: 'text-ink', Liquidate: 'text-risk' };
 
 export default function HistoryPage() {
-  const [page, setPage] = useState(1);
-  const { history, pagination, isLoading } = useTransactionHistory(page, 20);
-  const { markets } = useMarkets();
+    const [page, setPage] = useState(1);
+    const { history, pagination, isLoading, error, refetch } = useTransactionHistory(page, PAGE_SIZE);
+    const { markets } = useMarkets();
+    const { isConnected, openConnectModal } = useWallet();
+    const { settings } = useSettings();
+    const mode = settings.viewMode;
 
-  // The app's own chain; local chains have no explorer, so the hash is shown without a link.
-  const explorerUrl = appChain.blockExplorers?.default?.url;
+    // Local chains have no explorer: the hash is then shown without a link.
+    const explorerUrl = appChain.blockExplorers?.default?.url;
 
-  // Build a lookup: lowercase address → symbol
-  const addressToSymbol = new Map(
-    markets.map(m => [m.asset.toLowerCase(), m.symbol])
-  );
-  const addressToDecimals = new Map(
-    markets.map(m => [m.asset.toLowerCase(), m.decimals])
-  );
+    const resolve = (tx: TransactionEvent) => {
+        const market = tx.asset ? markets.find((m) => m.asset.toLowerCase() === tx.asset.toLowerCase()) : undefined;
+        return {
+            symbol: market?.symbol ?? (tx.asset ? shortHash(tx.asset) : '—'),
+            known: !!market,
+            amount: formatTokenAmount(tx.amount, market?.decimals),
+        };
+    };
 
-  const resolveAsset = (assetAddress: string) => {
-    if (!assetAddress) return { symbol: '—', hasSymbol: false };
-    const symbol = addressToSymbol.get(assetAddress.toLowerCase());
-    return symbol
-      ? { symbol, hasSymbol: true }
-      : { symbol: `${assetAddress.slice(0, 6)}…${assetAddress.slice(-4)}`, hasSymbol: false };
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'Confirmed':
-        return (
-          <span className="flex items-center gap-1 text-[#42e695] text-xs font-bold bg-[#42e695]/10 px-2 py-1 rounded-full border border-[#42e695]/20">
-            <CheckCircle size={12} /> Confirmed
-          </span>
+    const hashCell = (hash: string) =>
+        explorerUrl ? (
+            <a
+                href={`${explorerUrl}/tx/${hash}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1 font-data text-sm text-earn hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+                {shortHash(hash)} <ExternalLink size={12} aria-hidden="true" />
+                <span className="sr-only">(opens the block explorer)</span>
+            </a>
+        ) : (
+            <span className="font-data text-sm text-ink-muted">{shortHash(hash)}</span>
         );
-      case 'Pending':
-        return (
-          <span className="flex items-center gap-1 text-[#FFB800] text-xs font-bold bg-[#FFB800]/10 px-2 py-1 rounded-full border border-[#FFB800]/20">
-            <Clock size={12} /> Pending
-          </span>
+
+    const exportCsv = () => {
+        const header = 'time,action,asset,amount,block,tx_hash';
+        const lines = history.map((tx) => {
+            const { symbol, amount } = resolve(tx);
+            return [tx.timestamp, describeEvent(tx.eventName), symbol, amount.replace(/,/g, ''), tx.blockNumber, tx.txHash].join(',');
+        });
+        const url = URL.createObjectURL(new Blob([[header, ...lines].join('\n')], { type: 'text/csv' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `quicklend-history-page-${page}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
+    let content: React.ReactNode;
+    if (!isConnected) {
+        content = (
+            <section className="ledger-card flex flex-col items-start gap-4 p-7">
+                <h2 className="font-display text-2xl font-semibold">Connect your wallet to see your history.</h2>
+                <button type="button" className="btn-ledger btn-ledger-primary" onClick={openConnectModal}>
+                    Connect wallet
+                </button>
+            </section>
         );
-      case 'Failed':
-        return (
-          <span className="flex items-center gap-1 text-[#FF4B4B] text-xs font-bold bg-[#FF4B4B]/10 px-2 py-1 rounded-full border border-[#FF4B4B]/20">
-            <XCircle size={12} /> Failed
-          </span>
+    } else if (isLoading) {
+        content = (
+            <div role="status" className="ledger-card flex flex-col gap-3 p-5">
+                <span className="sr-only">Loading history</span>
+                <Skeleton className="h-12 w-full bg-line" />
+                <Skeleton className="h-12 w-full bg-line" />
+                <Skeleton className="h-12 w-full bg-line" />
+            </div>
         );
-      default:
-        return null;
-    }
-  };
-
-  const getActionColor = (action: string) => {
-    if (['Supply', 'Repay'].includes(action)) return 'text-[#42e695]';
-    if (['Borrow', 'Withdraw'].includes(action)) return 'text-[#FFB800]';
-    if (action === 'Liquidate') return 'text-[#FF4B4B]';
-    return 'text-white';
-  };
-
-  const shortenHash = (hash: string) =>
-    hash ? `${hash.slice(0, 6)}...${hash.slice(-4)}` : '';
-
-  return (
-    <>
-      <Sidebar />
-      <main className="flex-1 md:ml-64 p-6 md:p-12 overflow-y-auto">
-        <Navbar />
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <GlassCard className="p-0 overflow-hidden">
-            {isLoading ? (
-              <div className="flex items-center justify-center p-16">
-                <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
-              </div>
-            ) : history.length === 0 ? (
-              <div className="flex flex-col items-center justify-center p-16 text-gray-500">
-                <Clock size={48} className="mb-4 opacity-50" />
-                <p className="text-lg font-medium">No transactions yet</p>
-                <p className="text-sm mt-1">Your transaction history will appear here once you supply or borrow</p>
-              </div>
-            ) : (
-              <>
-                <table className="w-full text-left">
-                  <thead className="bg-white/5 text-gray-400 text-xs uppercase">
-                    <tr>
-                      <th className="p-6">Action</th>
-                      <th className="p-6">Asset</th>
-                      <th className="p-6 text-right">Amount</th>
-                      <th className="p-6">Status</th>
-                      <th className="p-6 text-right">Time</th>
-                      <th className="p-6 text-right">Tx Hash</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((tx, idx) => {
-                      const { symbol, hasSymbol } = resolveAsset(tx.asset);
-                      return (
-                        <tr key={`${tx.txHash}-${idx}`} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                          <td className={cn("p-6 font-bold", getActionColor(tx.eventName))}>
-                            {describeEvent(tx.eventName)}
-                          </td>
-                          <td className="p-6">
-                            <div className="flex items-center gap-2">
-                              {hasSymbol && <TokenIcon symbol={symbol} size="sm" />}
-                              <span className={cn("font-mono", hasSymbol ? "text-white font-bold" : "text-gray-400 text-sm")}>
-                                {symbol}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="p-6 text-right font-mono text-white">
-                            {formatTokenAmount(tx.amount, tx.asset ? addressToDecimals.get(tx.asset.toLowerCase()) : undefined)}
-                          </td>
-                          <td className="p-6">
-                            {getStatusBadge('Confirmed')}
-                          </td>
-                          <td className="p-6 text-right text-gray-400 text-sm">
-                            {new Date(tx.timestamp).toLocaleString()}
-                          </td>
-                          <td className="p-6 text-right">
-                            {explorerUrl ? (
-                              <a
-                                href={`${explorerUrl}/tx/${tx.txHash}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-center justify-end gap-1 text-[#00C6FF] text-sm font-mono hover:underline hover:text-[#00C6FF]/80 cursor-pointer transition-colors"
-                              >
-                                {shortenHash(tx.txHash)} <ExternalLink size={12} aria-hidden="true" />
-                              </a>
-                            ) : (
-                              <span className="text-gray-400 text-sm font-mono">{shortenHash(tx.txHash)}</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-
-                {/* Pagination */}
-                <div className="flex items-center justify-between px-6 py-4 border-t border-white/5">
-                  <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page <= 1}
-                    className="flex items-center gap-1 text-sm text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <ChevronLeft size={16} /> Previous
-                  </button>
-                  <span className="text-sm text-gray-500">Page {pagination.page}</span>
-                  <button
-                    onClick={() => setPage((p) => p + 1)}
-                    disabled={history.length < pagination.limit}
-                    className="flex items-center gap-1 text-sm text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                  >
-                    Next <ChevronRight size={16} />
-                  </button>
+    } else if (error) {
+        content = (
+            <section role="alert" className="ledger-card flex flex-col items-start gap-3 p-7">
+                <h2 className="font-display text-xl font-semibold">History could not be loaded.</h2>
+                <p className="text-ink-muted">The history service did not answer. Your funds are unaffected; this page only reads past activity.</p>
+                <button type="button" className="btn-ledger" onClick={() => refetch()}>
+                    Try again
+                </button>
+            </section>
+        );
+    } else if (history.length === 0) {
+        content = (
+            <section className="ledger-card flex flex-col items-start gap-2 p-7">
+                <h2 className="font-display text-xl font-semibold">No transactions yet</h2>
+                <p className="text-ink-muted">Your transaction history will appear here once you supply or borrow.</p>
+            </section>
+        );
+    } else if (mode === 'simple') {
+        const days: { day: string; items: TransactionEvent[] }[] = [];
+        for (const tx of history) {
+            const day = dayOf(tx.timestamp);
+            const last = days[days.length - 1];
+            if (last?.day === day) last.items.push(tx);
+            else days.push({ day, items: [tx] });
+        }
+        content = (
+            <section aria-label="Activity" className="flex flex-col gap-4">
+                {days.map(({ day, items }) => (
+                    <div key={day} className="ledger-card px-5 pb-1 pt-4">
+                        <h2 className="mb-1 font-display text-sm font-semibold text-ink-muted">{day}</h2>
+                        <ul>
+                            {items.map((tx, i) => {
+                                const { symbol, known, amount } = resolve(tx);
+                                return (
+                                    <li key={`${tx.txHash}-${i}`} className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line py-3">
+                                        {known ? <TokenIcon symbol={symbol} size="sm" /> : <span className="w-6" aria-hidden="true" />}
+                                        <div className="min-w-0 flex-[1_1_240px]">
+                                            <strong className="font-semibold">
+                                                {known
+                                                    ? describeActivity(tx.eventName, amount, symbol)
+                                                    : `${describeEvent(tx.eventName)} · unlisted token ${symbol}`}
+                                            </strong>
+                                            <div className="text-[13px] text-ink-muted">
+                                                <span className="font-data">{timeOf(tx.timestamp)}</span> · Confirmed
+                                            </div>
+                                        </div>
+                                        {hashCell(tx.txHash)}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                ))}
+            </section>
+        );
+    } else {
+        content = (
+            <section aria-label="Activity" className="ledger-card">
+                <div className="overflow-x-auto">
+                    <table className="ledger-table min-w-[860px]">
+                        <thead>
+                            <tr>
+                                <th scope="col">Action</th>
+                                <th scope="col">Asset</th>
+                                <th scope="col">Amount</th>
+                                <th scope="col">Time</th>
+                                <th scope="col">Block</th>
+                                <th scope="col">Tx hash</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {history.map((tx, i) => {
+                                const { symbol, known, amount } = resolve(tx);
+                                return (
+                                    <tr key={`${tx.txHash}-${i}`}>
+                                        <th scope="row" className={`font-semibold ${ACTION_TONE[tx.eventName] ?? 'text-ink'}`}>
+                                            {describeEvent(tx.eventName)}
+                                        </th>
+                                        <td>
+                                            <span className="flex items-center gap-2.5">
+                                                {known && <TokenIcon symbol={symbol} size="sm" />}
+                                                <span className={known ? 'font-semibold' : 'font-data text-ink-muted'}>{symbol}</span>
+                                            </span>
+                                        </td>
+                                        <td className="font-data tabular-nums">
+                                            {amount}
+                                            {!known && tx.amount && <span className="text-xs text-ink-muted"> (raw units)</span>}
+                                        </td>
+                                        <td className="font-data">
+                                            {dayOf(tx.timestamp)} · {timeOf(tx.timestamp)}
+                                        </td>
+                                        <td className="font-data">{Number(tx.blockNumber).toLocaleString('en-US')}</td>
+                                        <td>{hashCell(tx.txHash)}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 </div>
-              </>
+            </section>
+        );
+    }
+
+    const showPager = isConnected && !isLoading && !error && (page > 1 || history.length > 0);
+
+    return (
+        <PageShell
+            title="History"
+            description="Your confirmed transactions on QuickLend, newest first."
+            actions={
+                mode === 'pro' && history.length > 0 ? (
+                    <button type="button" className="btn-ledger" onClick={exportCsv}>
+                        Export this page (CSV)
+                    </button>
+                ) : undefined
+            }
+        >
+            {content}
+            {showPager && (
+                <nav aria-label="History pages" className="flex items-center justify-between gap-3">
+                    <button type="button" className="btn-ledger" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
+                        Previous
+                    </button>
+                    <span className="text-sm text-ink-muted">Page {pagination.page}</span>
+                    <button
+                        type="button"
+                        className="btn-ledger"
+                        onClick={() => setPage((p) => p + 1)}
+                        disabled={history.length < pagination.limit}
+                    >
+                        Next
+                    </button>
+                </nav>
             )}
-          </GlassCard>
-        </motion.div>
-      </main>
-    </>
-  );
+        </PageShell>
+    );
 }
